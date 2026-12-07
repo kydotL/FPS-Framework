@@ -126,24 +126,38 @@ local function tryVault()
 	fwd = fwd.Unit
 	local feetY = root.Position.Y - root.Size.Y / 2 - hum.HipHeight
 
-	-- 1. Is there something in front of the shins?
-	local probeStart = Vector3.new(root.Position.X, feetY + MoveData.vaultMin * 0.8, root.Position.Z)
-	local hit = workspace:Spherecast(probeStart, 0.5, fwd * MoveData.vaultReach, params)
-	if not hit or math.abs(hit.Normal.Y) > 0.5 then
+	-- 1. Is there something in front of the shins or knees? (Two heights, so a kerb or a
+	-- footing at the base doesn't hide the wall face.)
+	local hit = nil
+	for _, h in { 1.4, 0.9, 2.0 } do
+		local probeStart = Vector3.new(root.Position.X, feetY + h, root.Position.Z)
+		local r = workspace:Spherecast(probeStart, 0.45, fwd * MoveData.vaultReach, params)
+		if r and math.abs(r.Normal.Y) < 0.5 then
+			hit = r
+			break
+		end
+	end
+	if not hit then
 		return false
 	end
 
-	-- 2. Find its top just past the face we hit.
-	local over = hit.Position + fwd * 0.5
-	local topHit = workspace:Raycast(Vector3.new(over.X, feetY + MoveData.vaultMax + 1.5, over.Z), Vector3.new(0, -(MoveData.vaultMax + 1.5), 0), params)
-	if not topHit then
+	-- 2. Find its top: the highest point across its first stud and a half (sandbags on a barrier count).
+	local over = hit.Position + fwd * 0.3
+	local topY = nil
+	for k = 0, 6 do
+		local p = over + fwd * (k * 0.25)
+		local r = workspace:Raycast(Vector3.new(p.X, feetY + MoveData.vaultMax + 1.5, p.Z), Vector3.new(0, -(MoveData.vaultMax + 1.5), 0), params)
+		if r and r.Position.Y - feetY > 0.3 then
+			topY = math.max(topY or -math.huge, r.Position.Y)
+		end
+	end
+	if not topY then
 		return false
 	end
-	local height = topHit.Position.Y - feetY
+	local height = topY - feetY
 	if height < MoveData.vaultMin or height > MoveData.vaultMax then
 		return false
 	end
-	local topY = topHit.Position.Y
 
 	-- 3. Room above the top for the body (no low ceiling, no wall above a notch).
 	local bodyH = 3
