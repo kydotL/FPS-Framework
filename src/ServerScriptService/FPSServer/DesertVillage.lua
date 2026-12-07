@@ -29,8 +29,8 @@ local C = {
 	stone = Color3.fromRGB(196, 164, 120),
 	stoneDark = Color3.fromRGB(170, 140, 100),
 	sand = Color3.fromRGB(222, 196, 150),
-	paving = Color3.fromRGB(200, 180, 146),
-	canalFloor = Color3.fromRGB(170, 146, 112),
+	paving = Color3.fromRGB(218, 190, 146),
+	canalFloor = Color3.fromRGB(190, 162, 120),
 	wood = Color3.fromRGB(112, 78, 48),
 	woodDark = Color3.fromRGB(78, 52, 30),
 	floorTile = Color3.fromRGB(190, 150, 110),
@@ -309,14 +309,14 @@ local function wall(ax, az, bx, bz, y0, h, openings, opts)
 					end
 				end
 				if not blocked then
-					local out = opts.outward * (t / 2 + 0.55)
+					local out = opts.outward * (t / 2 + 0.45)
 					local cf
 					if alongX then
 						cf = CFrame.new(a + u, y0 + v, fixed + out) * CFrame.Angles(0, math.pi / 2, 0)
 					else
 						cf = CFrame.new(fixed + out, y0 + v, a + u)
 					end
-					part(Vector3.new(1.3, 0.62, 0.62), cf, M.Wood, C.woodDark, { Shape = Enum.PartType.Cylinder, CanCollide = false, CanQuery = false })
+					part(Vector3.new(1.1, 0.5, 0.5), cf, M.Wood, C.woodDark, { Shape = Enum.PartType.Cylinder, CanCollide = false, CanQuery = false })
 				end
 				u += 3.2
 			end
@@ -351,15 +351,18 @@ local function wedge(x, y, z, dir, run, rise, width, visible, mat, color)
 	return w
 end
 
-local function stairs(x, y, z, dir, run, rise, width, mat, color)
+-- floorY (optional) fills the steps down to that height, for a flight that starts above the floor.
+local function stairs(x, y, z, dir, run, rise, width, mat, color, floorY)
 	wedge(x, y, z, dir, run, rise, width, false)
 	local f = DIRS[dir]
 	local n = math.max(2, math.floor(rise / 0.75 + 0.5))
 	for i = 0, n - 1 do
 		local u0, u1 = run * i / n, run * (i + 1) / n
 		local top = rise * (i + 1) / n
-		local c = Vector3.new(x, y + top / 2, z) + f * (u0 + u1) / 2
-		local size = (f.X ~= 0) and Vector3.new(u1 - u0, top, width) or Vector3.new(width, top, u1 - u0)
+		local base = floorY or y
+		local h = y + top - base
+		local c = Vector3.new(x, base + h / 2, z) + f * (u0 + u1) / 2
+		local size = (f.X ~= 0) and Vector3.new(u1 - u0, h, width) or Vector3.new(width, h, u1 - u0)
 		part(size, CFrame.new(c), mat or M.Sandstone, color or C.stone, { CanCollide = false })
 	end
 end
@@ -401,11 +404,11 @@ local function switchback(s, color)
 	box(math.min(lx0, lx1), s.y, math.min(lz0, lz1), math.max(lx0, lx1), s.y + rise / 2, math.max(lz0, lz1), M.Sandstone, color or C.stone)
 	-- flight 2 comes back the other way
 	local x2, z2 = at(run, wid - fw / 2)
-	stairs(x2, s.y + rise / 2, z2, back, run, rise / 2, fw, M.Sandstone, color)
+	stairs(x2, s.y + rise / 2, z2, back, run, rise / 2, fw, M.Sandstone, color, s.y)
 	-- the wall between the flights
 	local dx0, dz0 = at(0, fw)
 	local dx1, dz1 = at(run, fw + 1)
-	box(math.min(dx0, dx1), s.y, math.min(dz0, dz1), math.max(dx0, dx1), s.y + rise * 0.5 + 3, math.max(dz0, dz1), M.Plaster, C.walls[2])
+	box(math.min(dx0, dx1), s.y, math.min(dz0, dz1), math.max(dx0, dx1), s.y + rise * 0.5 + 1, math.max(dz0, dz1), M.Plaster, C.walls[2])
 	return { s.x0, s.z0, s.x1, s.z1 }, function(yTop)
 		-- rails around the stair hole at the floor above, leaving flight 2's top open
 		local ax, az = at(0, 0)
@@ -457,7 +460,7 @@ local function house(h)
 		table.insert(sideOps[o.side], { off = off, w = w, sill = sill, top = top, kind = o.kind, lattice = o.lattice })
 	end
 	local beams = {}
-	for k = 1, floors do
+	for k = 1, h.noBeams and 0 or floors do
 		table.insert(beams, (h.baseExtra or 0) + k * STORY - 1.4)
 	end
 	local base = { color = color, beams = beams, bands = floors > 1 and { (h.baseExtra or 0) + STORY } or nil }
@@ -474,6 +477,20 @@ local function house(h)
 	wall(h.x1 - T / 2, h.z0 + T, h.x1 - T / 2, h.z1 - T, y0, H, sideOps.E, o(base, { outward = 1 }))
 
 	local inner = { h.x0 + T, h.z0 + T, h.x1 - T, h.z1 - T }
+	-- A warm hanging lamp on each floor so the rooms aren't black inside.
+	if not h.noLamp then
+		for k = 0, floors - 1 do
+			local lamp = part(Vector3.new(0.8, 1, 0.8), CFrame.new((h.x0 + h.x1) / 2 + 2.5, y + k * STORY + STORY - 2.6, (h.z0 + h.z1) / 2 + 2.5),
+				M.Neon, Color3.fromRGB(255, 196, 120), DECOR)
+			local light = Instance.new("PointLight")
+			light.Color = Color3.fromRGB(255, 190, 120)
+			light.Brightness = 1.2
+			light.Range = 18
+			light.Shadows = false
+			light.Parent = lamp
+			box(lamp.Position.X - 0.05, lamp.Position.Y + 0.5, lamp.Position.Z - 0.05, lamp.Position.X + 0.05, y + k * STORY + STORY - 1, lamp.Position.Z + 0.05, M.Metal, C.woodDark, DECOR)
+		end
+	end
 	if not h.noFloor then
 		box(inner[1], y, inner[2], inner[3], y + 0.12, inner[4], M.Slate, C.floorTile, { CanCollide = true })
 	end
@@ -649,7 +666,7 @@ local function buildGround()
 		slab(r, holes, 0, 0.3, M.Cobblestone, C.paving)
 	end
 	-- Canal bed and a sand drift down the middle.
-	slab({ -130, 40, 130, 90 }, {}, -9, 1, M.Ground, C.canalFloor)
+	slab({ -130, 40, 130, 90 }, {}, -9, 1, M.Sand, C.canalFloor)
 	-- Ramps into the canal and the walkway.
 	for s = -1, 1, 2 do
 		wedge(s * 118.4, -9, 72, s < 0 and "-X" or "+X", 14.4, 9, 12, true, M.Sandstone, C.stone)
@@ -727,7 +744,7 @@ local function buildCentre()
 	wall(4.25, -80.5, 4.25, -53.5, 0, 24, { { off = 2.5, w = 4.5, sill = 12, top = 21, kind = "door" } }, core)
 	stairs(-2, 0, -56, "-Z", 19.2, 12, 3.5, M.Sandstone, C.stone)
 	box(-3.5, 11, -80.5, 3.5, 12, -75.2, M.Sandstone, C.stone) -- landing at 12
-	stairs(2, 12, -75.2, "+Z", 19.2, 12, 3.5, M.Sandstone, C.stone)
+	stairs(2, 12, -75.2, "+Z", 19.2, 12, 3.5, M.Sandstone, C.stone, 0)
 	box(-0.5, 0, -75.2, 0.5, 14, -56, M.Plaster, C.walls[2]) -- spine wall between the flights
 	-- hatch rails on the roof
 	box(-3.5, 24, -66.2, 3.5, 27, -65.9, M.Wood, C.woodDark)
@@ -775,8 +792,8 @@ local function buildCentre()
 	for s = -1, 1, 2 do
 		local z0, z1 = s < 0 and -18 or 8, s < 0 and -8 or 18
 		local counterSide = s < 0 and "S" or "N"
-		house({ x0 = -4, z0 = z0, x1 = 4, z1 = z1, roof = "flat", story = 7, parapet = 0.5, color = C.walls[2],
-			openings = { { side = counterSide, off = 4, w = 4, kind = "door", level = 0, top = 6.5 } } })
+		house({ x0 = -4, z0 = z0, x1 = 4, z1 = z1, roof = "flat", story = 7, parapet = 0.5, color = C.walls[2], noBeams = true,
+			noLamp = true, openings = { { side = counterSide, off = 4, w = 4, kind = "door", level = 0, top = 6.5 } } })
 		-- counter top
 		local cz = s < 0 and -8.75 or 8.75
 		box(-2, 0, cz - 0.75, 2, 3.4, cz + 0.75, M.Wood, C.wood)
@@ -818,7 +835,8 @@ end
 local function barrels(x, z, y, n)
 	for i = 1, n do
 		local a = i * 2.4
-		local cf = CFrame.new(x + math.cos(a) * 1.4 * (i > 1 and 1 or 0), y or 0, z + math.sin(a) * 1.4 * (i > 1 and 1 or 0))
+		local r = i > 1 and 2.5 or 0
+		local cf = CFrame.new(x + math.cos(a) * r, y or 0, z + math.sin(a) * r)
 		if not kit("Barrel", cf) then
 			part(Vector3.new(3, 2.2, 2.2), cf * CFrame.new(0, 1.5, 0) * CFrame.Angles(0, 0, math.pi / 2), M.Wood, C.wood, { Shape = Enum.PartType.Cylinder })
 		end

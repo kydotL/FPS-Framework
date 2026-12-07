@@ -25,7 +25,7 @@ local function new(class, props, parent)
 end
 
 local bar = new("Frame", {
-	Name = "ScoreBar", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10),
+	Name = "ScoreBar", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 62),
 	Size = UDim2.fromOffset(300, 44), BackgroundColor3 = Color3.fromRGB(16, 16, 20), BackgroundTransparency = 0.25, Visible = false,
 }, gui)
 new("UICorner", { CornerRadius = UDim.new(0, 8) }, bar)
@@ -55,7 +55,7 @@ local target = new("TextLabel", {
 	TextSize = 11, TextColor3 = Color3.fromRGB(210, 210, 210), Text = "first to 30",
 }, bar)
 local you = new("TextLabel", {
-	AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 58), Size = UDim2.fromOffset(300, 18),
+	AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 110), Size = UDim2.fromOffset(300, 18),
 	BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 14, TextStrokeTransparency = 0.5,
 	TextColor3 = Color3.new(1, 1, 1), Text = "", Visible = false,
 }, gui)
