@@ -1,0 +1,231 @@
+-- FPS test range server. The server owns every hit check and all damage:
+-- the client only says "I fired weapon X from here, this way, with this spread seed".
+-- The server checks the weapon, fire rate, ammo and origin, then traces the bullets itself.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local FPS = ReplicatedStorage:WaitForChild("FPS")
+local WeaponData = require(FPS.WeaponData)
+local Ballistics = require(FPS.Ballistics)
+local RangeBuilder = require(script.RangeBuilder)
+local Dummies = require(script.Dummies)
+
+-- Remotes
+local remotes = FPS:FindFirstChild("Remotes")
+if not remotes then
+	remotes = Instance.new("Folder")
+	remotes.Name = "Remotes"
+	remotes.Parent = FPS
+end
+local function remote(name, class)
+	local r = remotes:FindFirstChild(name)
+	if not r then
+		r = Instance.new(class)
+		r.Name = name
+		r.Parent = remotes
+	end
+	return r
+end
+local FireRemote = remote("Fire", "RemoteEvent")
+local EquipRemote = remote("Equip", "RemoteEvent")
+local ReloadRemote = remote("Reload", "RemoteEvent")
+local AmmoRemote = remote("Ammo", "RemoteEvent")
+local HitConfirm = remote("HitConfirm", "RemoteEvent")
+local ShotFx = remote("ShotFx", "RemoteEvent")
+local SetAttachment = remote("SetAttachment", "RemoteFunction")
+
+-- World
+local range = RangeBuilder.build()
+local dummyFolder = workspace:FindFirstChild("Dummies") or Instance.new("Folder")
+dummyFolder.Name = "Dummies"
+dummyFolder.Parent = workspace
+dummyFolder:ClearAllChildren()
+for _, spot in range.DummySpots:GetChildren() do
+	Dummies.spawn(spot, dummyFolder)
+end
+
+-- Per-player weapon state
+local states = {}
+
+local function weaponState(st, name)
+	local w = st.weapons[name]
+	if not w then
+		w = { attachments = {}, ammo = WeaponData.getStats(name, {}).magSize, lastShot = 0, reloadUntil = 0, reloadToken = 0 }
+		st.weapons[name] = w
+	end
+	return w
+end
+
+Players.PlayerAdded:Connect(function(player)
+	states[player] = { equipped = nil, weapons = {} }
+end)
+for _, p in Players:GetPlayers() do
+	states[p] = { equipped = nil, weapons = {} }
+end
+Players.PlayerRemoving:Connect(function(player)
+	states[player] = nil
+end)
+
+EquipRemote.OnServerEvent:Connect(function(player, name)
+	local st = states[player]
+	if not st or type(name) ~= "string" or not WeaponData.Weapons[name] then
+		return
+	end
+	if st.equipped and st.weapons[st.equipped] then
+		local old = st.weapons[st.equipped]
+		old.reloadUntil = 0
+		old.reloadToken += 1 -- switching cancels a reload
+	end
+	st.equipped = name
+	weaponState(st, name)
+end)
+
+ReloadRemote.OnServerEvent:Connect(function(player, name)
+	local st = states[player]
+	if not st or st.equipped ~= name then
+		return
+	end
+	local w = weaponState(st, name)
+	local stats = WeaponData.getStats(name, w.attachments)
+	local now = os.clock()
+	if now < w.reloadUntil or w.ammo >= stats.magSize then
+		return
+	end
+	w.reloadUntil = now + stats.reloadTime * 0.9 -- a little slack for lag
+	w.reloadToken += 1
+	local token = w.reloadToken
+	task.delay(stats.reloadTime * 0.9, function()
+		if w.reloadToken == token then
+			w.ammo = stats.magSize
+			w.reloadUntil = 0
+			AmmoRemote:FireClient(player, name, w.ammo)
+		end
+	end)
+end)
+
+SetAttachment.OnServerInvoke = function(player, name, slot, attName)
+	local st = states[player]
+	if not st or type(name) ~= "string" or not WeaponData.Weapons[name] or type(slot) ~= "string" then
+		return false
+	end
+	if attName == "" then
+		attName = nil
+	end
+	if attName ~= nil and type(attName) ~= "string" then
+		return false
+	end
+	if not WeaponData.isAllowed(name, slot, attName) then
+		return false
+	end
+	if attName == nil and not table.find(WeaponData.SlotOrder, slot) then
+		return false
+	end
+	local w = weaponState(st, name)
+	w.attachments[slot] = attName
+	w.reloadToken += 1
+	w.reloadUntil = 0
+	-- Test range: changing attachments gives you a full magazine.
+	w.ammo = WeaponData.getStats(name, w.attachments).magSize
+	return true, w.attachments, w.ammo
+end
+
+-- Applies one bullet hit. Returns damage dealt to a character (or nil).
+local function applyHit(shooter, stats, hit, dir)
+	local inst = hit.instance
+	if hit.character then
+		local hum = hit.character:FindFirstChildOfClass("Humanoid")
+		if not hum or hum.Health <= 0 then
+			return nil
+		end
+		local hitPlayer = Players:GetPlayerFromCharacter(hit.character)
+		if hitPlayer == shooter then
+			return nil
+		end
+		local isHead = inst.Name == "Head"
+		local dmg = WeaponData.damageAt(stats, hit.distance, isHead)
+		local push = dir.Unit * stats.knockback
+		hit.character:SetAttribute("LastHitImpulse", push)
+		hit.character:SetAttribute("LastHitPart", inst.Name == "Target" and "Torso" or inst.Name)
+		hit.character:SetAttribute("LastHitPos", hit.position)
+		hum:TakeDamage(dmg)
+		if hum.Health > 0 and not inst.Anchored and not hitPlayer then
+			inst:ApplyImpulseAtPosition(push * inst.AssemblyMass * 0.5, hit.position)
+		end
+		return dmg, isHead, hum.Health <= 0, hit.character
+	end
+	if inst:GetAttribute("Voxel") then
+		RangeBuilder.breakVoxels(range, hit.position, stats.voxelRadius, dir.Unit)
+	elseif inst:IsA("BasePart") and not inst.Anchored then
+		inst:ApplyImpulseAtPosition(dir.Unit * stats.knockback * inst.AssemblyMass * 0.3, hit.position)
+	end
+	return nil
+end
+
+FireRemote.OnServerEvent:Connect(function(player, name, origin, lookDir, seed, aiming)
+	local st = states[player]
+	if not st or st.equipped ~= name then
+		return
+	end
+	if typeof(origin) ~= "Vector3" or typeof(lookDir) ~= "Vector3" or type(seed) ~= "number" then
+		return
+	end
+	if lookDir.Magnitude < 0.5 or lookDir.Magnitude ~= lookDir.Magnitude then
+		return
+	end
+	local char = player.Character
+	local head = char and char:FindFirstChild("Head")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not head or not hum or hum.Health <= 0 then
+		return
+	end
+	if (origin - head.Position).Magnitude > 8 then
+		return -- shot from somewhere the player isn't
+	end
+	local w = weaponState(st, name)
+	local stats = WeaponData.getStats(name, w.attachments)
+	local now = os.clock()
+	if now < w.reloadUntil or w.ammo <= 0 then
+		return
+	end
+	if now - w.lastShot < stats.fireInterval * 0.75 then
+		return -- faster than the gun can fire
+	end
+	w.lastShot = now
+	w.ammo -= 1
+
+	local spreadDeg = aiming and stats.adsSpread or stats.hipSpread
+	local dirs = Ballistics.spread(origin, lookDir.Unit, seed, stats.pellets, spreadDeg)
+	local endPoints = {}
+	local confirms = {}
+	for _, d in dirs do
+		local res = Ballistics.cast(origin, d, {
+			speed = stats.bulletSpeed,
+			gravityFactor = stats.gravityFactor,
+			maxDistance = stats.maxDistance,
+			penetration = stats.penetration,
+			exclude = { char },
+		})
+		table.insert(endPoints, res.endPos)
+		for _, h in res.hits do
+			local dmg, isHead, killed, target = applyHit(player, stats, h, d)
+			if dmg then
+				local c = confirms[target]
+				if not c then
+					c = { damage = 0, head = false, killed = false, pos = h.position }
+					confirms[target] = c
+				end
+				c.damage += dmg
+				c.head = c.head or isHead
+				c.killed = c.killed or killed
+			end
+		end
+	end
+	for _, c in confirms do
+		HitConfirm:FireClient(player, c.pos, c.damage, c.head, c.killed)
+	end
+	for _, other in Players:GetPlayers() do
+		if other ~= player then
+			ShotFx:FireClient(other, origin, endPoints, stats.suppressed)
+		end
+	end
+end)

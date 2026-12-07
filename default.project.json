@@ -1,0 +1,24 @@
+{
+  "name": "FPS-Test-Range",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "FPS": {
+        "$path": "src/ReplicatedStorage/FPS"
+      }
+    },
+    "ServerScriptService": {
+      "FPSServer": {
+        "$path": "src/ServerScriptService/FPSServer"
+      }
+    },
+    "StarterPlayer": {
+      "$properties": { "CameraMode": "LockFirstPerson" },
+      "StarterPlayerScripts": {
+        "FPSClient": {
+          "$path": "src/StarterPlayerScripts/FPSClient.client.lua"
+        }
+      }
+    }
+  }
+}
