@@ -356,7 +356,200 @@ function Movement.update(dt)
 	return CFrame.Angles(0, 0, -math.rad(MoveData.leanRoll) * Movement.leanAlpha)
 end
 
-player.CharacterAdded:Connect(function()
+---------------------------------------------------------------- Source-style movement (from Evostrike)
+-- Evostrike drives its own collider. Here the Humanoid stays in charge of collisions, steps,
+-- jumping and vaulting; this only decides the horizontal velocity each frame with Source's
+-- friction and acceleration rules, then asks the Humanoid to walk at exactly that velocity.
+-- Input comes from the keys directly (newer places run Roblox's default controls inside the
+-- engine, with no PlayerModule to ask), plus a gamepad's left stick.
+local function moveInput()
+	if UserInputService:GetFocusedTextBox() then
+		return Vector3.zero
+	end
+	local function down(a, b)
+		return (UserInputService:IsKeyDown(a) or UserInputService:IsKeyDown(b)) and 1 or 0
+	end
+	local x = down(Enum.KeyCode.D, Enum.KeyCode.Right) - down(Enum.KeyCode.A, Enum.KeyCode.Left)
+	local z = down(Enum.KeyCode.S, Enum.KeyCode.Down) - down(Enum.KeyCode.W, Enum.KeyCode.Up)
+	local v = Vector3.new(x, 0, z)
+	if v.Magnitude < 0.05 then
+		for _, st in UserInputService:GetGamepadState(Enum.UserInputType.Gamepad1) do
+			if st.KeyCode == Enum.KeyCode.Thumbstick1 and st.Position.Magnitude > 0.2 then
+				v = Vector3.new(st.Position.X, 0, -st.Position.Y)
+			end
+		end
+	end
+	return v.Magnitude > 1 and v.Unit or v
+end
+
+local vel = Vector3.zero
+local wasAir = false
+local landedAt = -math.huge
+
+local function wishDirection(hum)
+	local mv = moveInput()
+	if mv.Magnitude < 0.05 then
+		return Vector3.zero, 0
+	end
+	local look = workspace.CurrentCamera.CFrame.LookVector
+	local fwd = Vector3.new(look.X, 0, look.Z)
+	if fwd.Magnitude < 0.01 then
+		return Vector3.zero, 0
+	end
+	fwd = fwd.Unit
+	local right = fwd:Cross(Vector3.yAxis)
+	local dir = right * mv.X - fwd * mv.Z
+	local amount = math.min(dir.Magnitude, 1)
+	return dir.Unit, amount
+end
+
+local function accelerate(wishDir, wishSpeed, accel, dt)
+	local current = vel:Dot(wishDir)
+	local add = wishSpeed - current
+	if add <= 0 then
+		return
+	end
+	vel += wishDir * math.min(accel * dt * wishSpeed, add)
+end
+
+local function friction(dt, mult)
+	local speed = vel.Magnitude
+	if speed < 0.05 then
+		vel = Vector3.zero
+		return
+	end
+	local control = math.max(speed, MoveData.stopSpeed)
+	local newSpeed = math.max(speed - control * MoveData.friction * dt * mult, 0)
+	vel *= newSpeed / speed
+end
+
+-- Roblox's Humanoid floats on a hip spring and its floor sensor reaches past the body, so near
+-- the top of even a small jump it finds the top of a waist-high wall and stands you on it.
+-- While you are in the air, anything too tall to jump onto (its top above where you took off
+-- plus the jump height) pushes you away and you can't move into it. Walls and cover need a
+-- vault; small things you can still jump onto. On the ground nothing changes, so stairs work.
+local groundY = nil
+local overlapParams = OverlapParams.new()
+overlapParams.FilterType = Enum.RaycastFilterType.Exclude
+local jumpedAt = -math.huge
+local function keepOffTallLedges(char, hum, root, feetY, air)
+	if hum.Jump or hum:GetState() == Enum.HumanoidStateType.Jumping then
+		jumpedAt = os.clock()
+	end
+	if not air or not groundY or Movement.vaulting or os.clock() - jumpedAt > 1.2 then
+		groundY = feetY
+		return
+	end
+	local keep = MoveData.ledgeKeepAway
+	local bottom = groundY + MoveData.jumpHeight + MoveData.jumpClearance
+	local top = bottom + 3
+	local centre = Vector3.new(root.Position.X, (bottom + top) / 2, root.Position.Z)
+	overlapParams.FilterDescendantsInstances = { char, workspace.CurrentCamera }
+	local box = CFrame.new(centre) * root.CFrame.Rotation
+	local parts = workspace:GetPartBoundsInBox(box, Vector3.new(keep * 2 + 0.5, top - bottom, keep * 2 + 0.5), overlapParams)
+	for _, part in parts do
+		if part.CanCollide then
+			-- nearest point of the part to us, flattened
+			local lp = part.CFrame:PointToObjectSpace(root.Position)
+			local h = part.Size / 2
+			local cp = part.CFrame:PointToWorldSpace(Vector3.new(math.clamp(lp.X, -h.X, h.X), math.clamp(lp.Y, -h.Y, h.Y), math.clamp(lp.Z, -h.Z, h.Z)))
+			local d = (root.Position - cp) * Vector3.new(1, 0, 1)
+			local dist = d.Magnitude
+			if dist > 0.01 and dist < keep then
+				local n = d / dist
+				local into = vel:Dot(n)
+				if into < 0 then
+					vel -= n * into
+				end
+				vel += n * (keep - dist) * 12
+			end
+		end
+	end
+end
+
+-- Speed you would move at right now (studs/s, horizontal). Used for the gun's movement inaccuracy.
+function Movement.speed()
+	return vel.Magnitude
+end
+
+-- Called every frame from the FPS client with the top speed allowed right now
+-- (gun weight, sprint, aiming and stance already applied).
+function Movement.drive(dt, maxSpeed)
+	local char, hum, root = character()
+	if not char then
+		vel = Vector3.zero
+		return
+	end
+	-- In the air = feet more than a little above the ground. (FloorMaterial and the Humanoid's
+	-- state both report "on the ground" during most of a low jump, so ask a raycast instead.)
+	local legs = hum.HipHeight + root.Size.Y / 2
+	local down = workspace:Raycast(root.Position, Vector3.new(0, -(legs + 2), 0), castParams(char))
+	local inAir = not down or (root.Position.Y - down.Position.Y) - legs > 0.2
+	Movement.airborne = inAir
+	local feetY = root.Position.Y - legs
+	if Movement.vaulting then
+		local v = root.AssemblyLinearVelocity
+		vel = Vector3.new(v.X, 0, v.Z)
+		return
+	end
+	dt = math.min(dt, 1 / 20)
+	-- If something stopped us (a wall) or pushed us (a vault ending), take the real velocity.
+	-- Small gaps are just the Humanoid catching up, so they are ignored.
+	local actual = root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
+	if (vel - actual).Magnitude > 4 and (actual.Magnitude < vel.Magnitude * 0.5 or actual.Magnitude > vel.Magnitude + 4) then
+		vel = actual
+	end
+
+	local air = inAir
+	local now = os.clock()
+	if wasAir and not air then
+		landedAt = now
+	end
+	wasAir = air
+	if now - landedAt < MoveData.landSlowTime then
+		maxSpeed *= MoveData.landSpeedMult
+	end
+
+	local wishDir, amount = wishDirection(hum)
+	if not air then
+		friction(dt, 1)
+		if amount > 0 then
+			accelerate(wishDir, maxSpeed * amount, MoveData.groundAccelerate, dt)
+		end
+		if vel.Magnitude > maxSpeed then
+			vel = vel.Unit * maxSpeed
+		end
+	else
+		if amount > 0 then
+			accelerate(wishDir, math.min(maxSpeed, MoveData.airWishSpeed) * amount, MoveData.airAccelerate, dt)
+		end
+		if vel.Magnitude > MoveData.airMaxSpeed then
+			vel = vel.Unit * MoveData.airMaxSpeed
+		end
+	end
+
+	keepOffTallLedges(char, hum, root, feetY, air)
+
+	local speed = vel.Magnitude
+	if speed < 0.05 then
+		hum.WalkSpeed = 0
+		hum:Move(Vector3.zero, false)
+	else
+		hum.WalkSpeed = speed
+		hum:Move(vel / speed, false)
+	end
+end
+
+player.CharacterAdded:Connect(function(char)
+	vel = Vector3.zero
+	wasAir = false
+	task.spawn(function()
+		local hum = char:WaitForChild("Humanoid", 10)
+		if hum then
+			hum.UseJumpPower = false
+			hum.JumpHeight = MoveData.jumpHeight
+		end
+	end)
 	Movement.stance = "Stand"
 	Movement.leanAlpha = 0
 	Movement.vaulting = false

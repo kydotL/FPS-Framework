@@ -11,6 +11,7 @@ local RangeBuilder = require(script.RangeBuilder)
 local Destruction = require(script.Destruction)
 local MapManager = require(script.MapManager)
 local Stance = require(script.Stance)
+local GunFeel = require(ReplicatedStorage.FPS.GunFeel)
 local TDM = require(script.TDM)
 
 -- Remotes
@@ -70,11 +71,25 @@ local function weaponState(st, name)
 	return w
 end
 
-Players.PlayerAdded:Connect(function(player)
+-- Low jump (Kenneth: jump only onto steps and small things; walls and cover are vaulted).
+local MoveData = require(ReplicatedStorage.FPS.MoveData)
+local function setupJump(char)
+	local hum = char:WaitForChild("Humanoid", 10)
+	if hum then
+		hum.UseJumpPower = false
+		hum.JumpHeight = MoveData.jumpHeight
+	end
+end
+local function onPlayer(player)
 	states[player] = { equipped = nil, weapons = {} }
-end)
+	player.CharacterAdded:Connect(setupJump)
+	if player.Character then
+		task.spawn(setupJump, player.Character)
+	end
+end
+Players.PlayerAdded:Connect(onPlayer)
 for _, p in Players:GetPlayers() do
-	states[p] = { equipped = nil, weapons = {} }
+	onPlayer(p)
 end
 Players.PlayerRemoving:Connect(function(player)
 	states[player] = nil
@@ -144,7 +159,7 @@ SetAttachment.OnServerInvoke = function(player, name, slot, attName)
 end
 
 -- Applies one bullet hit. Returns damage dealt to a character (or nil).
-local function applyHit(shooter, stats, hit, dir)
+local function applyHit(shooter, stats, hit, dir, wallMult)
 	local inst = hit.instance
 	if hit.character then
 		local hum = hit.character:FindFirstChildOfClass("Humanoid")
@@ -155,8 +170,9 @@ local function applyHit(shooter, stats, hit, dir)
 		if hitPlayer == shooter or not TDM.canDamage(shooter, hitPlayer) then
 			return nil
 		end
-		local isHead = inst.Name == "Head"
-		local dmg = WeaponData.damageAt(stats, hit.distance, isHead)
+		local zone = GunFeel.zone(inst.Name)
+		local isHead = zone == "Head"
+		local dmg = GunFeel.damage(stats, WeaponData.Feel, hit.distance, zone, wallMult)
 		local push = dir.Unit * stats.knockback
 		hit.character:SetAttribute("LastHitImpulse", push)
 		hit.character:SetAttribute("LastHitPart", inst.Name == "Target" and "Torso" or inst.Name)
@@ -207,6 +223,8 @@ FireRemote.OnServerEvent:Connect(function(player, name, origin, lookDir, seed, a
 	if now - w.lastShot < stats.fireInterval * 0.75 then
 		return -- faster than the gun can fire
 	end
+	-- Spray pattern: the server counts the burst itself (same rule as the client).
+	w.bullet = GunFeel.nextBullet(w.bullet, now - w.lastShot, stats)
 	w.lastShot = now
 	w.ammo -= 1
 	-- Firing ends spawn protection early.
@@ -215,21 +233,29 @@ FireRemote.OnServerEvent:Connect(function(player, name, origin, lookDir, seed, a
 		ff:Destroy()
 	end
 
-	local spreadDeg = aiming and stats.adsSpread or stats.hipSpread
-	local dirs = Ballistics.spread(origin, lookDir.Unit, seed, stats.pellets, spreadDeg)
+	-- Where the bullet goes: the client's camera direction (which already shows part of the
+	-- recoil), plus the rest of the spray pattern, plus inaccuracy from how the server sees the
+	-- shooter moving (speed, in the air, crouched).
+	local aimDir = GunFeel.offsetDir(lookDir.Unit, GunFeel.bulletOffset(stats, WeaponData.Feel, w.bullet))
+	local spreadDeg = GunFeel.spread(stats, WeaponData.Feel, GunFeel.moveInfo(char), w.bullet, aiming == true)
+	local dirs = Ballistics.spread(origin, aimDir, seed, stats.pellets, spreadDeg)
 	local endPoints = {}
 	local confirms = {}
 	for _, d in dirs do
 		local res = Ballistics.cast(origin, d, {
-			speed = stats.bulletSpeed,
+			speed = stats.castSpeed,
 			gravityFactor = stats.gravityFactor,
 			maxDistance = stats.maxDistance,
 			penetration = stats.penetration,
 			exclude = { char },
 		})
 		table.insert(endPoints, res.endPos)
+		local wallMult = 1
 		for _, h in res.hits do
-			local dmg, isHead, killed, target = applyHit(player, stats, h, d)
+			local dmg, isHead, killed, target = applyHit(player, stats, h, d, wallMult)
+			if not h.character then
+				wallMult = GunFeel.wallbang(wallMult, h.instance, WeaponData.Feel)
+			end
 			if dmg then
 				local c = confirms[target]
 				if not c then
@@ -258,8 +284,9 @@ local lastSlash = {}
 Players.PlayerRemoving:Connect(function(player)
 	lastSlash[player] = nil
 end)
-KnifeRemote.OnServerEvent:Connect(function(player, origin, lookDir)
+KnifeRemote.OnServerEvent:Connect(function(player, origin, lookDir, kind)
 	local K = WeaponData.Knife
+	local A = K[kind == "Heavy" and "Heavy" or "Light"]
 	if typeof(origin) ~= "Vector3" or typeof(lookDir) ~= "Vector3" then
 		return
 	end
@@ -276,7 +303,7 @@ KnifeRemote.OnServerEvent:Connect(function(player, origin, lookDir)
 		return
 	end
 	local now = os.clock()
-	if now - (lastSlash[player] or 0) < K.minInterval then
+	if now - (lastSlash[player] or 0) < A.minInterval then
 		return
 	end
 	lastSlash[player] = now
@@ -312,7 +339,10 @@ KnifeRemote.OnServerEvent:Connect(function(player, origin, lookDir)
 			local facing = Vector3.new(troot.CFrame.LookVector.X, 0, troot.CFrame.LookVector.Z)
 			back = facing.Magnitude > 0.1 and facing.Unit:Dot(flat.Unit) > K.backstabDot
 		end
-		local dmg = back and K.backstabDamage or K.damage
+		local dmg = back and A.backstabDamage or A.damage
+		if inst.Name == "Head" then
+			dmg = math.floor(dmg * K.headMult + 0.5)
+		end
 		local push = dir * K.knockback
 		target:SetAttribute("LastHitImpulse", push)
 		target:SetAttribute("LastHitPart", inst.Name == "Target" and "Torso" or inst.Name)

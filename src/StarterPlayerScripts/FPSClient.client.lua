@@ -11,9 +11,12 @@ local WeaponData = require(FPS:WaitForChild("WeaponData"))
 local GunBuilder = require(FPS:WaitForChild("GunBuilder"))
 local Ballistics = require(FPS:WaitForChild("Ballistics"))
 local Effects = require(FPS:WaitForChild("Effects"))
-local Spring = require(FPS:WaitForChild("SpringModule"))
+local ViewSpring = require(FPS:WaitForChild("ViewSpring"))
 local Movement = require(FPS:WaitForChild("Movement"))
 local MapData = require(FPS:WaitForChild("MapData"))
+local GunFeel = require(FPS:WaitForChild("GunFeel"))
+local MoveData = require(FPS:WaitForChild("MoveData"))
+local Feel = WeaponData.Feel
 local Remotes = FPS:WaitForChild("Remotes")
 
 local player = Players.LocalPlayer
@@ -40,6 +43,10 @@ local state = {
 	equipT = 1,
 	cycleT = 1,
 	bobT = 0,
+	bullet = nil, -- shot number in the current burst (spray pattern)
+	camRecoil = Vector2.zero, -- spray-pattern camera offset applied so far (degrees, x side, y up)
+	camRecoilTarget = Vector2.zero,
+	spreadNow = 0, -- current inaccuracy cone, for the crosshair
 }
 for _, name in WeaponData.Order do
 	state.weapons[name] = { attachments = {}, ammo = WeaponData.getStats(name, {}).magSize }
@@ -49,10 +56,10 @@ local function stats()
 	return WeaponData.getStats(state.equipped, state.weapons[state.equipped].attachments)
 end
 
--- Springs from FPS-Framework's SpringModule (mass, force, damping, speed).
-local gunKick = Spring.new(nil, 5, 60, 5, 6) -- x pitch (deg), y yaw (deg), z push back (studs)
-local camKick = Spring.new(nil, 5, 50, 5, 5) -- camera pitch/yaw in degrees
-local sway = Spring.new(nil, 5, 40, 4, 4)
+-- Springs (ViewSpring: stiffness, damping). Gun kick grows during a spray, Evostrike-style.
+local gunKick = ViewSpring.Recoil.new(WeaponData.Feel) -- x pitch (deg), y yaw (deg), z push back (studs)
+local camKick = ViewSpring.new(250, 25) -- camera pitch/yaw in degrees
+local sway = ViewSpring.new(128, 16)
 local lastCamKick = Vector3.zero
 
 ---------------------------------------------------------------- GUI
@@ -145,7 +152,7 @@ label({
 	TextXAlignment = Enum.TextXAlignment.Left,
 	TextSize = 14,
 	Font = Enum.Font.GothamMedium,
-	Text = "1-4 guns · Right-click aim · R reload · T attachments · Shift sprint · C crouch · Z prone · Q/E lean · Space vault · F knife (hold to keep)",
+	Text = "1-4 guns · Right-click aim · R reload · T attachments · Shift sprint · C crouch · Z prone · Q/E lean · Space vault (jump is low) · F knife (hold to keep: left click slash, right click stab)",
 }, gui)
 
 local mapLabel = label({ Size = UDim2.fromOffset(300, 22), AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 40), TextXAlignment = Enum.TextXAlignment.Right, TextSize = 16, Font = Enum.Font.GothamBold, Text = "" }, gui)
@@ -253,7 +260,8 @@ local knife = {
 	mode = "gun",
 	alpha = 0, -- 0 gun up, 1 knife up
 	swingT = 1, -- progress of the current slash (1 = idle)
-	swingTime = K.swingTime,
+	swingTime = K.Light.swingTime,
+	kind = "Light", -- "Light" slash or "Heavy" stab
 	swingSide = 1, -- alternates forehand and backhand
 	hitSent = true,
 	fHeld = false,
@@ -340,6 +348,7 @@ local function equip(name)
 	end
 	cancelReload()
 	state.equipped = name
+	state.bullet = nil
 	Remotes.Equip:FireServer(name)
 	buildViewmodel()
 	state.equipT = 0
@@ -411,20 +420,25 @@ local function fire()
 		return
 	end
 	w.ammo -= 1
-	state.lastShot = os.clock()
+	local now = os.clock()
+	state.bullet = GunFeel.nextBullet(state.bullet, now - state.lastShot, s)
+	state.lastShot = now
 	local aiming = state.aimAlpha > 0.6
 	local origin = camera.CFrame.Position
 	local look = camera.CFrame.LookVector
 	local seed = math.random(1, 2 ^ 30)
 	Remotes.Fire:FireServer(state.equipped, origin, look, seed, aiming)
+	-- Same rule the server uses: pattern offset past the crosshair, plus movement inaccuracy.
+	local aimDir = GunFeel.offsetDir(look, GunFeel.bulletOffset(s, Feel, state.bullet))
+	local spreadDeg = GunFeel.spread(s, Feel, GunFeel.moveInfo(player.Character), state.bullet, aiming)
 
 	-- Predicted visuals (the server makes its own decision about hits)
 	local muzzle = view.model.Root.Muzzle.WorldCFrame
 	Effects.play(s.suppressed and "MuzzleFlashSuppressed" or "MuzzleFlash", muzzle * CFrame.Angles(0, 0, 0), { scale = s.name == "Sniper" and 1.6 or 1 })
-	local dirs = Ballistics.spread(origin, look, seed, s.pellets, aiming and s.adsSpread or s.hipSpread)
+	local dirs = Ballistics.spread(origin, aimDir, seed, s.pellets, spreadDeg)
 	for _, d in dirs do
 		local res = Ballistics.cast(origin, d, {
-			speed = s.bulletSpeed,
+			speed = s.castSpeed,
 			gravityFactor = s.gravityFactor,
 			maxDistance = s.maxDistance,
 			penetration = s.penetration,
@@ -443,10 +457,12 @@ local function fire()
 		end
 	end
 
-	-- Recoil: camera kick (recovers) and gun kick.
+	-- Recoil: the spray pattern moves the camera (it drifts back after the burst), and a spring
+	-- punch kicks the camera and gun on every shot.
+	state.camRecoilTarget = GunFeel.cameraOffset(s, Feel, state.bullet)
 	local side = (math.random() * 2 - 1) * s.recoilSide
-	camKick:shove(Vector3.new(s.recoilUp * 14, side * 14, 0) * (aiming and 0.8 or 1))
-	gunKick:shove(Vector3.new(s.recoilUp * 10, side * 6, math.min(s.recoilUp, 4) * 0.9))
+	camKick:impulse(Vector3.new(s.recoilUp * 70, side * 70, 0) * (aiming and 0.8 or 1))
+	gunKick:fire(s, state.bullet, side / math.max(s.recoilSide, 0.01))
 	if s.name == "Shotgun" or s.name == "Sniper" then
 		state.cycleT = 0
 	end
@@ -689,7 +705,8 @@ local function canSlash()
 	return hum ~= nil and hum.Health > 0 and knife.swingT >= 1
 end
 
-local function startSlash(duration)
+local function startSlash(duration, kind)
+	knife.kind = kind or "Light"
 	knife.swingT = 0
 	knife.swingTime = duration
 	knife.swingSide = -knife.swingSide
@@ -715,7 +732,7 @@ local function onKnifeKey()
 		setKnifeMode("quick")
 		startSlash(K.quickTime)
 	else
-		startSlash(K.swingTime)
+		startSlash(K.Light.swingTime)
 	end
 end
 
@@ -723,9 +740,9 @@ end
 local function updateKnife(dt)
 	if knife.swingT < 1 then
 		knife.swingT = math.min(1, knife.swingT + dt / knife.swingTime)
-		if not knife.hitSent and knife.swingT >= K.hitAt then
+		if not knife.hitSent and knife.swingT >= K[knife.kind].hitAt then
 			knife.hitSent = true
-			Remotes.Knife:FireServer(camera.CFrame.Position, camera.CFrame.LookVector)
+			Remotes.Knife:FireServer(camera.CFrame.Position, camera.CFrame.LookVector, knife.kind)
 		end
 		if knife.swingT >= 1 and knife.mode == "quick" then
 			setKnifeMode((knife.fHeld and os.clock() - knife.fDownAt >= K.equipHold) and "knife" or "gun")
@@ -736,7 +753,7 @@ local function updateKnife(dt)
 		setKnifeMode("knife")
 	end
 	if knife.mode == "knife" and state.triggerDown and canSlash() then
-		startSlash(K.swingTime)
+		startSlash(K.Light.swingTime)
 	end
 	knife.alpha = math.clamp(knife.alpha + (knife.mode ~= "gun" and 1 or -1) * dt / 0.12, 0, 1)
 end
@@ -746,10 +763,21 @@ end
 local KNIFE_HOLD = CFrame.new(0.6, -0.6, -1.6) * CFrame.Angles(math.rad(40), math.rad(25), math.rad(-55))
 local KNIFE_RIGHT = CFrame.new(1.0, 0.05, -1.4) * CFrame.Angles(math.rad(35), math.rad(-5), math.rad(-95))
 local KNIFE_LEFT = CFrame.new(-0.35, -0.55, -1.5) * CFrame.Angles(math.rad(-5), math.rad(70), math.rad(-80))
+-- Heavy stab: pull the knife back and up, then thrust it forward to the centre of the screen.
+local KNIFE_BACK = CFrame.new(0.75, -0.15, -0.9) * CFrame.Angles(math.rad(70), math.rad(10), math.rad(-60))
+local KNIFE_THRUST = CFrame.new(0.15, -0.35, -2.3) * CFrame.Angles(math.rad(80), math.rad(0), math.rad(-80))
 local function knifePose()
 	local t = knife.swingT
 	if t >= 1 then
 		return KNIFE_HOLD
+	end
+	if knife.kind == "Heavy" then
+		if t < 0.4 then
+			return KNIFE_HOLD:Lerp(KNIFE_BACK, ease(t / 0.4))
+		elseif t < 0.6 then
+			return KNIFE_BACK:Lerp(KNIFE_THRUST, ease((t - 0.4) / 0.2))
+		end
+		return KNIFE_THRUST:Lerp(KNIFE_HOLD, ease((t - 0.6) / 0.4))
 	end
 	local from, to = KNIFE_RIGHT, KNIFE_LEFT
 	if knife.swingSide < 0 then
@@ -772,7 +800,7 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		state.triggerDown = true
 		if knife.mode == "knife" then
 			if canSlash() then
-				startSlash(K.swingTime)
+				startSlash(K.Light.swingTime)
 			end
 		elseif canFire() then
 			fire()
@@ -780,7 +808,15 @@ UserInputService.InputBegan:Connect(function(input, processed)
 			reload()
 		end
 	elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
-		if not state.menuOpen and not mapMenu.open then
+		if processed or state.menuOpen or mapMenu.open then
+			return
+		end
+		if knife.mode == "knife" then
+			-- Heavy stab (Evostrike's knife secondary attack)
+			if canSlash() then
+				startSlash(K.Heavy.swingTime, "Heavy")
+			end
+		else
 			state.aimHeld = true
 		end
 	elseif processed then
@@ -910,10 +946,13 @@ RunService:BindToRenderStep("FPSViewmodel", Enum.RenderPriority.Camera.Value + 1
 	local wantSprint = state.sprintHeld and moving and not state.aimHeld and not state.menuOpen and Movement.canSprint()
 	state.sprintAlpha = approach(state.sprintAlpha, wantSprint and 1 or 0, 5, dt)
 	state.menuAlpha = approach(state.menuAlpha, state.menuOpen and 1 or 0, 5, dt)
-	state.equipT = approach(state.equipT, 1, 1 / 0.35, dt)
+	state.equipT = approach(state.equipT, 1, 1 / s.equipTime, dt)
 	state.cycleT = approach(state.cycleT, 1, 1 / math.max(s.fireInterval * 0.7, 0.1), dt)
 	if hum then
-		hum.WalkSpeed = (16 + 8 * state.sprintAlpha) * (1 - 0.35 * state.aimAlpha) * Movement.speedMult() * (knife.mode == "knife" and K.walkMult or 1)
+		-- Heavier guns are slower (Evostrike's weapon movement penalty); the knife is fastest.
+		local top = MoveData.runSpeed + (knife.mode == "knife" and K.moveSpeed or s.moveSpeed) + MoveData.sprintBonus * state.sprintAlpha
+		top *= (1 - (1 - MoveData.adsSpeedMult) * state.aimAlpha) * Movement.speedMult()
+		Movement.drive(dt, top)
 	end
 
 	-- Field of view and mouse sensitivity follow the sight's zoom.
@@ -927,12 +966,22 @@ RunService:BindToRenderStep("FPSViewmodel", Enum.RenderPriority.Camera.Value + 1
 	local delta = ck - lastCamKick
 	lastCamKick = ck
 	camera.CFrame = camera.CFrame * CFrame.Angles(math.rad(delta.X), math.rad(delta.Y), 0)
+	-- Spray pattern: the camera follows the pattern while firing and drifts back after.
+	if os.clock() - state.lastShot > s.fireInterval * 1.3 then
+		state.camRecoilTarget = Vector2.zero
+	end
+	local goal = state.camRecoilTarget
+	local rate = goal.Magnitude > state.camRecoil.Magnitude and 30 or Feel.camRecoverSpeed
+	local newRec = state.camRecoil:Lerp(goal, 1 - math.exp(-rate * dt))
+	local rd = newRec - state.camRecoil
+	state.camRecoil = newRec
+	camera.CFrame = camera.CFrame * CFrame.Angles(math.rad(rd.Y), -math.rad(rd.X), 0)
 	-- Lean roll (the camera module rebuilds the camera every frame, so this never builds up).
 	camera.CFrame = camera.CFrame * Movement.update(dt)
 
 	-- Sway from mouse movement, bob from walking.
 	local md = UserInputService:GetMouseDelta()
-	sway:shove(Vector3.new(-md.X, md.Y, 0) * 0.02 * (1 - 0.7 * a))
+	sway:impulse(Vector3.new(-md.X, md.Y, 0) * 0.08 * (1 - 0.7 * a))
 	local sw = sway:update(dt)
 	if moving and hum.FloorMaterial ~= Enum.Material.Air then
 		state.bobT += dt * (hum.WalkSpeed / 16) * 9
@@ -987,7 +1036,12 @@ RunService:BindToRenderStep("FPSViewmodel", Enum.RenderPriority.Camera.Value + 1
 
 	-- Crosshair spreads with the hip-fire cone and hides when aiming.
 	cross.Visible = a < 0.5 and not state.menuOpen and kA < 0.5
-	local gap = 6 + s.hipSpread * 4 * (1 + state.sprintAlpha)
+	-- Dynamic crosshair: shows the real cone for the next shot (moving, jumping, spraying).
+	local nextBullet = GunFeel.nextBullet(state.bullet, os.clock() - state.lastShot, s)
+	local cone = GunFeel.spread(s, Feel, GunFeel.moveInfo(char), nextBullet, false)
+	state.spreadNow = cone
+	local px = math.tan(math.rad(cone)) / math.tan(math.rad(camera.FieldOfView / 2)) * camera.ViewportSize.Y / 2
+	local gap = 4 + math.min(px, 120)
 	for _, cb in crossBars do
 		cb.bar.Position = UDim2.fromOffset(cb.dir.X * (gap + 4), cb.dir.Y * (gap + 4))
 	end
