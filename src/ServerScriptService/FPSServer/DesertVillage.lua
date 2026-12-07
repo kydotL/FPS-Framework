@@ -298,6 +298,8 @@ local function wall(ax, az, bx, bz, y0, h, openings, opts)
 	for _, pc in pieces do
 		world(pc[1], pc[2], pc[3], pc[4], t)
 	end
+	-- At the wall's own ends a band runs past the end: walls along X wrap the house corner,
+	-- walls along Z poke a hair into the wall they meet (or past a free end).
 	local function runBand(v0, v1, depth, bmat, bcolor, ext)
 		local spans = {}
 		for _, pc in pieces do
@@ -323,14 +325,15 @@ local function wall(ax, az, bx, bz, y0, h, openings, opts)
 			band(u0, u1, v0, v1, depth, bmat, bcolor)
 		end
 	end
+	local endExt = alongX and 0.2 or 0.02
 	if opts.plinth ~= false then
-		runBand(0, 1.1 + e, t + 0.3 + e, M.Sandstone, C.plinth, 0)
+		runBand(0, 1.1 + e, t + 0.3 + e, M.Sandstone, C.plinth, endExt)
 	end
 	if opts.cornice ~= false then
-		runBand(h - 0.5 - e, h + 0.15 + e, t + 0.5 + e, M.Limestone, C.trim, 0.05)
+		runBand(h - 0.5 - e, h + 0.15 + e, t + 0.5 + e, M.Limestone, C.trim, alongX and 0.3 or 0.05)
 	end
 	for _, v in opts.bands or {} do
-		runBand(v - 0.2 - e, v + 0.2 + e, t + 0.3 + e, M.Limestone, C.trim, 0)
+		runBand(v - 0.2 - e, v + 0.2 + e, t + 0.3 + e, M.Limestone, C.trim, endExt)
 	end
 
 	-- Opening dressing: pointed arches over doors and windows, voxel walls in feature holes.
@@ -708,7 +711,8 @@ local function buildGround()
 		table.insert(holes, mirrorRect(r))
 	end
 	-- Body of the ground: canal banks are its sides.
-	slab({ -130, -90, 130, 90 }, holes, -0.3, 10, M.Sandstone, C.stoneDark)
+	-- (ground stops inside the perimeter wall so its edge never lines up with the wall's face)
+	slab({ -129, -89, 129, 89 }, holes, -0.3, 10, M.Sandstone, C.stoneDark)
 	-- Surface: packed sand, with paving in the souk, the bridge square and the streets.
 	local paved = {
 		{ -34, -26, 34, 26 }, -- souk plaza
@@ -720,12 +724,12 @@ local function buildGround()
 	for _, r in paved do
 		table.insert(surfHoles, r)
 	end
-	slab({ -130, -90, 130, 90 }, surfHoles, 0, 0.3, M.Sand, C.sand)
+	slab({ -129, -89, 129, 89 }, surfHoles, 0, 0.3, M.Sand, C.sand)
 	for _, r in paved do
 		slab(r, holes, 0, 0.3, M.Cobblestone, C.paving)
 	end
 	-- Canal bed and a sand drift down the middle.
-	slab({ -130, 40, 130, 90 }, {}, -9, 1, M.Sand, C.canalFloor)
+	slab({ -129, 40, 129, 89 }, {}, -9, 1, M.Sand, C.canalFloor)
 	-- Ramps into the canal and the walkway.
 	for s = -1, 1, 2 do
 		wedge(s * 104, -9, 72, s < 0 and "-X" or "+X", 14.4, 9, 12, true, M.Sandstone, C.stone)
