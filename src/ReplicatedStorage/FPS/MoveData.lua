@@ -26,7 +26,7 @@ return {
 	-- Jump: very low on purpose. You can hop onto steps and kerbs, but cover and walls need a
 	-- vault (Space in front of them). Roblox's default is 7.2. Guess.
 	jumpHeight = 1.6,
-	jumpBlockerLift = 0.25, -- in the air, legs collide from this far above the feet (Movement.lua)
+	jumpBlockerLift = 0.1, -- in the air, legs collide from this far above the feet (Movement.lua)
 
 	-- Source-engine style movement, ported from Evostrike (which follows Fragsurf / CS).
 	-- You speed up and slow down over a few frames instead of instantly, so letting go of a key

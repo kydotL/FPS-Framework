@@ -451,7 +451,9 @@ local function updateShin(char, hum, root, air)
 		shin.CanCollide = false
 		return
 	end
-	local size = Vector3.new(1.4, gap, 0.9)
+	-- A little wider and deeper than the root part, so the body can never hang over a ledge
+	-- (the Humanoid's floor sensor would then stand it on top).
+	local size = Vector3.new(root.Size.X + 0.3, gap, root.Size.Z + 0.5)
 	if (shin.Size - size).Magnitude > 0.01 then
 		shin.Size = size
 	end
