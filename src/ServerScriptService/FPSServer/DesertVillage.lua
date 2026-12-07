@@ -238,35 +238,71 @@ local function wall(ax, az, bx, bz, y0, h, openings, opts)
 		return p.u0 < q.u0
 	end)
 
-	local pieces = {}
-	local cur = 0
+	-- Split the wall into vertical strips at every opening edge; each strip is solid except where
+	-- openings cover it (openings may share a strip at different heights, e.g. a door under a window).
+	local cuts = { 0, L }
 	for _, op in ops do
-		if op.u0 > cur then
-			table.insert(pieces, { cur, op.u0, 0, h })
-		end
-		if op.sill > 0 then
-			table.insert(pieces, { op.u0, op.u1, 0, op.sill })
-		end
-		if op.top < h then
-			table.insert(pieces, { op.u0, op.u1, op.top, h })
-		end
-		cur = math.max(cur, op.u1)
+		table.insert(cuts, math.clamp(op.u0, 0, L))
+		table.insert(cuts, math.clamp(op.u1, 0, L))
 	end
-	if cur < L then
-		table.insert(pieces, { cur, L, 0, h })
+	table.sort(cuts)
+	local pieces = {}
+	for i = 1, #cuts - 1 do
+		local u0, u1 = cuts[i], cuts[i + 1]
+		if u1 - u0 > 1e-3 then
+			local mid = (u0 + u1) / 2
+			local holes = {}
+			for _, op in ops do
+				if mid > op.u0 and mid < op.u1 then
+					table.insert(holes, { op.sill, op.top })
+				end
+			end
+			table.sort(holes, function(p, q)
+				return p[1] < q[1]
+			end)
+			local v = 0
+			for _, hv in holes do
+				if hv[1] > v then
+					table.insert(pieces, { u0, u1, v, hv[1] })
+				end
+				v = math.max(v, hv[2])
+			end
+			if v < h then
+				table.insert(pieces, { u0, u1, v, h })
+			end
+		end
 	end
+	-- Merge neighbouring strips with the same vertical span into one part.
+	local merged = {}
+	for _, pc in pieces do
+		local found = false
+		for _, m in merged do
+			if math.abs(m[2] - pc[1]) < 1e-3 and m[3] == pc[3] and m[4] == pc[4] then
+				m[2] = pc[2]
+				found = true
+				break
+			end
+		end
+		if not found then
+			table.insert(merged, table.clone(pc))
+		end
+	end
+	pieces = merged
 
+	-- Trim bands. Walls along Z get theirs a hair taller and lower than walls along X, so where
+	-- two bands cross at a corner their faces never share a plane (no z-fighting).
+	local e = alongX and 0 or 0.04
 	for _, pc in pieces do
 		world(pc[1], pc[2], pc[3], pc[4], t)
 		if opts.plinth ~= false and pc[3] == 0 then
-			band(pc[1], pc[2], 0, 1.1, t + 0.3, M.Sandstone, C.plinth)
+			band(pc[1], pc[2], 0, 1.1 + e, t + 0.3 + e, M.Sandstone, C.plinth)
 		end
 		if opts.cornice ~= false and pc[4] == h then
-			band(pc[1] - 0.05, pc[2] + 0.05, h - 0.5, h + 0.15, t + 0.5, M.Limestone, C.trim)
+			band(pc[1] - 0.05, pc[2] + 0.05, h - 0.5 - e, h + 0.15 + e, t + 0.5 + e, M.Limestone, C.trim)
 		end
 		for _, v in opts.bands or {} do
 			if pc[3] < v and pc[4] > v + 0.4 then
-				band(pc[1], pc[2], v - 0.2, v + 0.2, t + 0.3, M.Limestone, C.trim)
+				band(pc[1], pc[2], v - 0.2 - e, v + 0.2 + e, t + 0.3 + e, M.Limestone, C.trim)
 			end
 		end
 	end
@@ -281,10 +317,7 @@ local function wall(ax, az, bx, bz, y0, h, openings, opts)
 				kitAt("ArchDoor", mid, op.sill, Vector3.new(w / 6, (op.top - op.sill) / 9, t / 1.5), recolor)
 			end
 		elseif o.kind == "window" then
-			kitAt("ArchWindow", mid, op.sill, Vector3.new(w / 4, (op.top - op.sill) / 4, t / 1.5), recolor)
-			if o.lattice then
-				kitAt("Lattice", mid, op.sill, Vector3.new(w / 4, (op.top - op.sill) * 0.65 / 2.6, 1))
-			end
+			kitAt("ArchWindow", mid, op.sill + 0.03, Vector3.new(w / 4, (op.top - op.sill) / 4, t / 1.5), recolor)
 		elseif FEATURE[o.kind] then
 			local x, z
 			if alongX then
@@ -593,33 +626,33 @@ end
 local HOUSES = {
 	-- North row
 	N1 = { x0 = -96, z0 = -86, x1 = -78, z1 = -62, roof = "terrace", color = C.walls[1], color2 = C.walls[4],
-		openings = { door("S", 9), win("S", 15, 0, true), door("E", 14), gap("E", 12, 5) },
+		openings = { door("S", 9), win("S", 15, 0, true), door("E", 14), gap("E", 18, 5) },
 		stairs = { { x0 = -94, z0 = -80, x1 = -86, z1 = -67, dir = "-Z", side = "low", y = 0 } } },
 	N2 = { x0 = -70, z0 = -86, x1 = -50, z1 = -62, floors = 2, roof = "flat", color = C.walls[3], color2 = C.walls[5],
-		openings = { feat("S", 10, "breakable"), door("W", 20), door("E", 20), door("W", 14, STORY), door("E", 14, STORY),
+		openings = { feat("S", 10, "breakable"), door("W", 8), door("E", 8), door("W", 18, STORY), door("E", 18, STORY),
 			win("S", 4, STORY, true), win("S", 16, STORY) },
-		stairs = { { x0 = -61, z0 = -84.5, x1 = -53, z1 = -71.5, dir = "-Z", side = "low", y = 0 } } },
+		stairs = { { x0 = -64.5, z0 = -84.5, x1 = -56.5, z1 = -71.5, dir = "-Z", side = "low", y = 0 } } },
 	N3 = { x0 = -42, z0 = -86, x1 = -24, z1 = -62, roof = "terrace", color = C.walls[2], color2 = C.walls[1],
-		openings = { feat("S", 9, "broken"), door("W", 14), door("E", 14), gap("W", 12, 5), gap("E", 12, 5) },
+		openings = { feat("S", 9, "broken"), door("W", 14), door("E", 14), gap("W", 18, 5), gap("E", 18, 5) },
 		stairs = { { x0 = -40.5, z0 = -84.5, x1 = -32.5, z1 = -71.5, dir = "-Z", side = "low", y = 0 } } },
 	-- Connector houses between the lanes
 	C1 = { x0 = -96, z0 = -46, x1 = -76, z1 = -16, roof = "flat", color = C.walls[5], color2 = C.walls[2],
 		openings = { door("N", 10), feat("S", 10, "broken"), door("E", 15), win("W", 8), win("N", 16, 0, true) } },
 	C2 = { x0 = -56, z0 = -46, x1 = -34, z1 = -16, roof = "terrace", color = C.walls[4], color2 = C.walls[3],
-		openings = { door("N", 9), door("W", 15), door("S", 11), gap("E", 13, 13), win("N", 17) },
+		openings = { door("N", 9), door("W", 15), door("S", 11), gap("E", 13, 13), win("N", 5) },
 		stairs = { { x0 = -44, z0 = -44.5, x1 = -36, z1 = -31.5, dir = "-Z", side = "low", y = 0 } } },
-	T = { x0 = -70, z0 = -8, x1 = -56, z1 = 8, roof = "terrace", color = C.walls[2], color2 = C.walls[5],
-		openings = { feat("W", 8, "broken"), door("E", 3) },
+	T = { x0 = -70, z0 = -9, x1 = -56, z1 = 9, roof = "terrace", color = C.walls[2], color2 = C.walls[5],
+		openings = { feat("W", 9, "broken"), door("E", 4) },
 		stairs = { { x0 = -68.5, z0 = -6.5, x1 = -60.5, z1 = 6.5, dir = "-Z", side = "high", y = 0 } } },
 	C3 = { x0 = -96, z0 = 16, x1 = -76, z1 = 40, roof = "flat", color = C.walls[3], color2 = C.walls[1],
 		openings = { feat("N", 10, "breakable"), door("E", 6), door("S", 10), win("W", 12, 0, true) } },
 	C4 = { x0 = -56, z0 = 16, x1 = -34, z1 = 40, roof = "terrace", color = C.walls[1], color2 = C.walls[4],
-		openings = { door("N", 11), door("W", 12), door("S", 3), gap("E", 17, 13), win("S", 14, 0, true) },
+		openings = { door("N", 11), door("W", 12), door("S", 3), gap("E", 17, 13), win("W", 20) },
 		stairs = { { x0 = -44, z0 = 24, x1 = -36, z1 = 37, dir = "+Z", side = "low", y = 0 } } },
 	-- South lane
 	S1 = { x0 = -90, z0 = 52, x1 = -66, z1 = 66, roof = "terrace", color = C.walls[4], color2 = C.walls[2],
-		openings = { door("N", 12), door("E", 7), door("S", 18), win("S", 6, 0, true), win("N", 4) },
-		stairs = { { x0 = -88.5, z0 = 53.5, x1 = -75.5, z1 = 61.5, dir = "-X", side = "low", y = 0 } } },
+		openings = { door("N", 12), door("E", 7), door("S", 18), win("N", 4) },
+		stairs = { { x0 = -88.5, z0 = 56.5, x1 = -75.5, z1 = 64.5, dir = "-X", side = "low", y = 0 } } },
 	BH = { x0 = -50, z0 = 40, x1 = -34, z1 = 54, roof = "flat", color = C.walls[5], color2 = C.walls[3],
 		baseExtra = 9, noFloor = true,
 		openings = { door("W", 4), door("E", 4), { side = "S", off = 13, w = 6, kind = "door", level = -9 } } },
@@ -669,8 +702,7 @@ local function buildGround()
 	slab({ -130, 40, 130, 90 }, {}, -9, 1, M.Sand, C.canalFloor)
 	-- Ramps into the canal and the walkway.
 	for s = -1, 1, 2 do
-		wedge(s * 118.4, -9, 72, s < 0 and "-X" or "+X", 14.4, 9, 12, true, M.Sandstone, C.stone)
-		-- (above: rises toward the outer edge; top at ground level by the spawn yard)
+		wedge(s * 104, -9, 72, s < 0 and "-X" or "+X", 14.4, 9, 12, true, M.Sandstone, C.stone)
 		wedge(s * 81.6, -9, 68, s < 0 and "-X" or "+X", 14.4, 9, 4, true, M.Sandstone, C.stone)
 	end
 end
@@ -711,14 +743,14 @@ local function buildWalls()
 		-- Plank bridges between the north-row roofs (y 12)
 		for _, p in { { -78, -70 }, { -50, -42 }, { -24, -14 } } do
 			local x0, x1 = s * p[1], s * p[2]
-			box(math.min(x0, x1) - 0.5, 11, -74, math.max(x0, x1) + 0.5, 12, -70, M.WoodPlanks, C.wood)
-			for _, z in { -74.1, -69.9 } do
+			box(math.min(x0, x1) - 0.5, 11.05, -70, math.max(x0, x1) + 0.5, 12.05, -66, M.WoodPlanks, C.wood)
+			for _, z in { -70.1, -65.9 } do
 				box(math.min(x0, x1), 10.3, z - 0.25, math.max(x0, x1), 11, z + 0.25, M.Wood, C.woodDark)
 			end
 		end
 		-- Boat house: deck at ground, steps down to the cellar, cellar floor
-		stairs(s * 36, -9, 48, s < 0 and "-X" or "+X", 12.5, 9, 4, M.Sandstone, C.stone)
-		box(math.min(s * 50, s * 37), 0, 45.8, math.max(s * 50, s * 37), 3, 46.2, M.Wood, C.woodDark)
+		stairs(s * 36, -9, 48, s < 0 and "-X" or "+X", 12.5, 9, 4, M.Sandstone, C.stone, -9)
+		box(math.min(s * 46, s * 35), 0, 45.8, math.max(s * 46, s * 35), 3, 46.2, M.Wood, C.woodDark)
 	end
 end
 
@@ -728,7 +760,7 @@ local function buildCentre()
 	house({
 		x0 = -14, z0 = -86, x1 = 14, z1 = -40, floors = 2, roof = "terrace", parapet = 3.5, color = C.walls[4],
 		openings = {
-			door("W", 28), door("E", 28), door("W", 14, STORY), door("E", 14, STORY),
+			door("W", 28), door("E", 28), door("W", 18, STORY), door("E", 18, STORY),
 			feat("W", 36, "breakable", STORY), feat("E", 36, "breakable", STORY),
 			door("S", 6), door("S", 22), door("S", 6, STORY), door("S", 22, STORY),
 			win("N", 6, STORY, true), win("N", 22, STORY, true),
@@ -738,10 +770,10 @@ local function buildCentre()
 	})
 	-- Stair core: up 0 -> 12 on the west side going north, 12 -> 24 on the east side coming back.
 	local core = { mat = M.Plaster, color = C.walls[2], cornice = false }
-	wall(-5, -81.25, 5, -81.25, 0, 24, {}, core)
-	wall(-5, -52.75, 5, -52.75, 0, 24, { { off = 5, w = 6, sill = 0, top = 9, kind = "door" } }, core)
-	wall(-4.25, -80.5, -4.25, -53.5, 0, 24, { { off = 2.5, w = 4.5, sill = 12, top = 21, kind = "door" } }, core)
-	wall(4.25, -80.5, 4.25, -53.5, 0, 24, { { off = 2.5, w = 4.5, sill = 12, top = 21, kind = "door" } }, core)
+	wall(-5, -81.25, 5, -81.25, 0, 23, {}, core)
+	wall(-5, -52.75, 5, -52.75, 0, 23, { { off = 5, w = 6, sill = 0, top = 9, kind = "door" } }, core)
+	wall(-4.25, -80.5, -4.25, -53.5, 0, 23, { { off = 2.5, w = 4.5, sill = 12, top = 21, kind = "door" } }, core)
+	wall(4.25, -80.5, 4.25, -53.5, 0, 23, { { off = 2.5, w = 4.5, sill = 12, top = 21, kind = "door" } }, core)
 	stairs(-2, 0, -56, "-Z", 19.2, 12, 3.5, M.Sandstone, C.stone)
 	box(-3.5, 11, -80.5, 3.5, 12, -75.2, M.Sandstone, C.stone) -- landing at 12
 	stairs(2, 12, -75.2, "+Z", 19.2, 12, 3.5, M.Sandstone, C.stone, 0)
@@ -824,7 +856,7 @@ local function crateStack(x, z, y, n, yaw, seed)
 		local layer = (i > 3) and 1 or 0
 		local col = (i - 1) % 3
 		local cf = CFrame.new(x, y, z) * CFrame.Angles(0, math.rad(yaw or 0), 0)
-			* CFrame.new((col - 1) * 4.1 + rng:NextNumber(-0.2, 0.2), layer * 4, layer == 1 and 0.4 or 0)
+			* CFrame.new((col - 1) * 4.6 + rng:NextNumber(-0.2, 0.2), layer * 4.02, layer == 1 and 0.4 or 0)
 			* CFrame.Angles(0, math.rad(rng:NextNumber(-6, 6)), 0)
 		if not kit("Crate", cf) then
 			part(Vector3.new(4, 4, 4), cf * CFrame.new(0, 2, 0), M.WoodPlanks, C.wood)
@@ -939,7 +971,7 @@ local function buildBackdrop()
 			kit("Dome", CFrame.new(p[1], h, p[2]), math.min(w, d) / 22, { Shell = { rng:NextNumber() < 0.5 and C.trim or Color3.fromRGB(70, 130, 150), M.Plaster } })
 		end
 	end
-	slab({ -420, -420, 420, 420 }, { { -132, -92, 132, 92 } }, -0.31, 2, M.Sand, C.sand, { CanQuery = false })
+	slab({ -420, -420, 420, 420 }, { { -130, -90, 130, 90 } }, -0.31, 2, M.Sand, C.sand, { CanQuery = false })
 	for i = 1, 26 do
 		local a = i / 26 * math.pi * 2
 		local r = rng:NextNumber(300, 380)
