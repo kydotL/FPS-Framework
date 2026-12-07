@@ -430,9 +430,10 @@ function Movement.drive(dt, maxSpeed)
 		return
 	end
 	dt = math.min(dt, 1 / 20)
-	-- If something stopped us (a wall, a vault ending), take the real velocity.
+	-- If something stopped us (a wall) or pushed us (a vault ending), take the real velocity.
+	-- Small gaps are just the Humanoid catching up, so they are ignored.
 	local actual = root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
-	if (vel - actual).Magnitude > 4 then
+	if (vel - actual).Magnitude > 4 and (actual.Magnitude < vel.Magnitude * 0.5 or actual.Magnitude > vel.Magnitude + 4) then
 		vel = actual
 	end
 
