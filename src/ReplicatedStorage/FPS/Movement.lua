@@ -423,6 +423,41 @@ local function friction(dt, mult)
 	vel *= newSpeed / speed
 end
 
+-- Roblox's Humanoid floats on a hip spring and its legs don't collide, so at the top of even a
+-- small jump the body passes over a waist-high wall and the Humanoid steps up onto it. While you
+-- are in the air, a local-only "shin" part fills the gap under the body, so a jump only clears
+-- things lower than the jump itself. On the ground it is off, so normal stairs still work.
+local shin = nil
+local function updateShin(char, hum, root, air)
+	if not shin or shin.Parent ~= char then
+		shin = Instance.new("Part")
+		shin.Name = "JumpBlocker"
+		shin.Transparency = 1
+		shin.Massless = true
+		shin.CanQuery = false
+		shin.CanTouch = false
+		shin.CastShadow = false
+		shin.CanCollide = false
+		local weld = Instance.new("Weld")
+		weld.Part0 = root
+		weld.Part1 = shin
+		weld.Parent = shin
+		shin.Parent = char
+	end
+	local gap = hum.HipHeight - MoveData.jumpBlockerLift
+	if gap < 0.3 then
+		shin.CanCollide = false
+		return
+	end
+	local size = Vector3.new(1.4, gap, 0.9)
+	if (shin.Size - size).Magnitude > 0.01 then
+		shin.Size = size
+	end
+	local weld = shin:FindFirstChildOfClass("Weld")
+	weld.C0 = CFrame.new(0, -root.Size.Y / 2 - gap / 2, 0)
+	shin.CanCollide = air and not Movement.vaulting
+end
+
 -- Speed you would move at right now (studs/s, horizontal). Used for the gun's movement inaccuracy.
 function Movement.speed()
 	return vel.Magnitude
@@ -436,6 +471,8 @@ function Movement.drive(dt, maxSpeed)
 		vel = Vector3.zero
 		return
 	end
+	local inAir = hum.FloorMaterial == Enum.Material.Air
+	updateShin(char, hum, root, inAir)
 	if Movement.vaulting then
 		local v = root.AssemblyLinearVelocity
 		vel = Vector3.new(v.X, 0, v.Z)
