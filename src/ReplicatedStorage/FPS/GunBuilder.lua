@@ -75,6 +75,48 @@ local function makePart(spec, mountCF, model, root, sizeOverride, cfOverride)
 	return part, cf
 end
 
+-- Smooth meshes exported from Blender (ReplicatedStorage.FPS.Meshes), if they have been uploaded.
+-- Each MeshPart is named "<Item>__<Group>__<colour>" and has an "Offset" CFrame attribute in item space.
+-- Parts that stay as Roblox parts: magazines (they resize), glowing sight dots and glass.
+local function meshesFor(item)
+	local folder = script.Parent:FindFirstChild("Meshes")
+	if not folder then
+		return nil
+	end
+	local list = {}
+	for _, m in folder:GetChildren() do
+		if m:IsA("MeshPart") and m.Name:sub(1, #item + 2) == item .. "__" then
+			table.insert(list, m)
+		end
+	end
+	return #list > 0 and list or nil
+end
+
+local function addMeshes(list, mountCF, model, root, skipGroups)
+	for _, src in list do
+		local group = src.Name:split("__")[2]
+		if skipGroups[group] then
+			continue
+		end
+		local m = src:Clone()
+		m.Anchored = false
+		m.CanCollide = false
+		m.CanQuery = false
+		m.CanTouch = false
+		m.Massless = true
+		m.CastShadow = false
+		m.CFrame = root.CFrame * mountCF * (src:GetAttribute("Offset") or CFrame.new())
+		if group ~= "Body" then
+			m:SetAttribute(group, true)
+		end
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = root
+		weld.Part1 = m
+		weld.Parent = m
+		m.Parent = model
+	end
+end
+
 local function point(root, name, pos)
 	local a = Instance.new("Attachment")
 	a.Name = name
@@ -110,8 +152,16 @@ function GunBuilder.build(weaponName, attachments)
 	local mag = attachments.Mag
 	local muzzle = attachments.Muzzle
 
+	local gunMeshes = meshesFor(weaponName)
+	if gunMeshes then
+		addMeshes(gunMeshes, CFrame.new(), model, root, { MuzzleDevice = muzzle ~= nil, RearSight = optic ~= nil })
+	end
+
 	for _, p in gun.parts do
 		local tags = p[7]
+		if gunMeshes and not hasTag(tags, "Mag") and not hasTag(tags, "Neon") then
+			continue -- drawn by the Blender mesh
+		end
 		if muzzle and hasTag(tags, "MuzzleDevice") then
 			continue
 		end
@@ -155,16 +205,28 @@ function GunBuilder.build(weaponName, attachments)
 	if optic then
 		local a = GunSpec.attachments[optic]
 		local mount = CFrame.new(v3(pts.Optic))
+		local list = meshesFor(optic)
+		if list then
+			addMeshes(list, mount, model, root, {})
+		end
 		for _, p in a.parts do
-			makePart(p, mount, model, root)
+			if not list or hasTag(p[7], "Neon") or hasTag(p[7], "Glass") then
+				makePart(p, mount, model, root)
+			end
 		end
 		aimPos = Vector3.new(0, pts.Optic[2] + a.aimY, pts.Aim[3])
 	end
 	if under and pts.Under then
 		local a = GunSpec.attachments[under]
 		local mount = CFrame.new(v3(pts.Under))
+		local list = meshesFor(under)
+		if list then
+			addMeshes(list, mount, model, root, {})
+		end
 		for _, p in a.parts do
-			makePart(p, mount, model, root)
+			if not list or hasTag(p[7], "Neon") or hasTag(p[7], "Glass") then
+				makePart(p, mount, model, root)
+			end
 		end
 		leftHand = v3(pts.Under) + v3(a.leftHand)
 	end
