@@ -18,6 +18,7 @@ local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
 
 local BASE_FOV = 70
+local VIEWMODEL_SCALE = 0.6 -- guns are built at world size; shrink them for first person
 local INSPECT_CF = CFrame.new(0.2, -0.35, -2.4) * CFrame.Angles(math.rad(8), math.rad(65), math.rad(10))
 
 local state = {
@@ -126,7 +127,7 @@ local ammoLabel = label({ Size = UDim2.new(1, -20, 0, 40), Position = UDim2.from
 local attLabel = label({ Size = UDim2.new(1, -20, 0, 18), Position = UDim2.fromOffset(10, 70), TextXAlignment = Enum.TextXAlignment.Left, TextSize = 13, Font = Enum.Font.Gotham, TextColor3 = Color3.fromRGB(200, 200, 200), TextTruncate = Enum.TextTruncate.AtEnd }, ammoPanel)
 
 -- Weapon slots
-local slotBar = frame({ Size = UDim2.fromOffset(4 * 118, 44), AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -24), BackgroundTransparency = 1 }, gui)
+local slotBar = frame({ Size = UDim2.fromOffset(4 * 118, 44), AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 24, 1, -24), BackgroundTransparency = 1 }, gui)
 local slotFrames = {}
 for i, name in WeaponData.Order do
 	local f = frame({ Size = UDim2.fromOffset(110, 44), Position = UDim2.fromOffset((i - 1) * 118, 0), BackgroundColor3 = Color3.fromRGB(15, 15, 20), BackgroundTransparency = 0.4 }, slotBar)
@@ -216,6 +217,8 @@ local function buildViewmodel()
 	end
 	local model, info = GunBuilder.build(state.equipped, state.weapons[state.equipped].attachments)
 	model.Root.Anchored = true
+	model:ScaleTo(VIEWMODEL_SCALE)
+	info.aim = model.Root.Aim.CFrame -- sight line after scaling
 	view.model = model
 	view.info = info
 	view.magParts = {}
