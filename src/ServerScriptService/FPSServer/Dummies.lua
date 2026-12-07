@@ -203,10 +203,6 @@ function Dummies.ragdoll(model)
 		end
 	end
 	model.HumanoidRootPart.CanCollide = false
-	local hum = model:FindFirstChildOfClass("Humanoid")
-	if hum then
-		hum:ChangeState(Enum.HumanoidStateType.Physics)
-	end
 end
 
 local function serverOwn(model)
@@ -266,7 +262,8 @@ function Dummies.spawn(spot, parent)
 		holdHome(model, homeCF)
 	end
 	local hum = model:FindFirstChildOfClass("Humanoid")
-	hum.Died:Connect(function()
+	-- Died can fire more than once while a ragdoll settles, so react only to the first one.
+	hum.Died:Once(function()
 		Dummies.ragdoll(model)
 		serverOwn(model)
 		-- The killing shot's push, set by the server before it applied damage.

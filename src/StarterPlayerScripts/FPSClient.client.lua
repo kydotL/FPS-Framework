@@ -19,7 +19,7 @@ local camera = workspace.CurrentCamera
 
 local BASE_FOV = 70
 local VIEWMODEL_SCALE = 0.6 -- guns are built at world size; shrink them for first person
-local INSPECT_CF = CFrame.new(1.0, -0.3, -2.6) * CFrame.Angles(math.rad(8), math.rad(65), math.rad(10))
+local INSPECT_CF = CFrame.new(1.3, -0.3, -2.6) * CFrame.Angles(math.rad(8), math.rad(65), math.rad(10))
 
 local state = {
 	equipped = nil,
@@ -489,13 +489,14 @@ do
 			local btnRow = frame({ Name = "Buttons", Size = UDim2.new(1, 0, 0, 34), Position = UDim2.fromOffset(0, 22), BackgroundTransparency = 1 }, row)
 			local h = Instance.new("UIListLayout")
 			h.FillDirection = Enum.FillDirection.Horizontal
+			h.SortOrder = Enum.SortOrder.LayoutOrder
 			h.Padding = UDim.new(0, 6)
 			h.Parent = btnRow
 			local choices = { false }
 			for _, o in options do
 				table.insert(choices, o)
 			end
-			for _, choice in choices do
+			for i, choice in choices do
 				local selected = (choice == false and w.attachments[slot] == nil) or (choice ~= false and w.attachments[slot] == choice)
 				local b = Instance.new("TextButton")
 				b.AutomaticSize = Enum.AutomaticSize.X
@@ -507,6 +508,7 @@ do
 				b.BackgroundColor3 = selected and Color3.fromRGB(255, 160, 40) or Color3.fromRGB(48, 48, 58)
 				b.AutoButtonColor = true
 				b.Name = slot .. "_" .. (choice or "None")
+				b.LayoutOrder = i
 				b.Parent = btnRow
 				corner(b, 6)
 				b.Activated:Connect(function()
