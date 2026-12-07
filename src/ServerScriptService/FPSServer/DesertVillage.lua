@@ -289,22 +289,48 @@ local function wall(ax, az, bx, bz, y0, h, openings, opts)
 	end
 	pieces = merged
 
-	-- Trim bands. Walls along Z get theirs a hair taller and lower than walls along X, so where
-	-- two bands cross at a corner their faces never share a plane (no z-fighting).
+	-- Trim bands (plinth, cornice, string course) run unbroken along every stretch of wall that is
+	-- solid at their height, as one part per stretch. Where a stretch ends at an opening the band
+	-- stops 0.02 short of the jamb, so the band's end never shares a plane with the jamb face.
+	-- Walls along Z get their bands a hair taller than walls along X, so bands crossing at a
+	-- corner never share a plane either. Both rules avoid z-fighting.
 	local e = alongX and 0 or 0.04
 	for _, pc in pieces do
 		world(pc[1], pc[2], pc[3], pc[4], t)
-		if opts.plinth ~= false and pc[3] == 0 then
-			band(pc[1], pc[2], 0, 1.1 + e, t + 0.3 + e, M.Sandstone, C.plinth)
-		end
-		if opts.cornice ~= false and pc[4] == h then
-			band(pc[1] - 0.05, pc[2] + 0.05, h - 0.5 - e, h + 0.15 + e, t + 0.5 + e, M.Limestone, C.trim)
-		end
-		for _, v in opts.bands or {} do
-			if pc[3] < v and pc[4] > v + 0.4 then
-				band(pc[1], pc[2], v - 0.2 - e, v + 0.2 + e, t + 0.3 + e, M.Limestone, C.trim)
+	end
+	local function runBand(v0, v1, depth, bmat, bcolor, ext)
+		local spans = {}
+		for _, pc in pieces do
+			if pc[3] <= v0 + 1e-3 and pc[4] >= v1 - 1e-3 then
+				table.insert(spans, { pc[1], pc[2] })
 			end
 		end
+		table.sort(spans, function(p, q)
+			return p[1] < q[1]
+		end)
+		local merged = {}
+		for _, sp in spans do
+			local last = merged[#merged]
+			if last and sp[1] <= last[2] + 1e-3 then
+				last[2] = math.max(last[2], sp[2])
+			else
+				table.insert(merged, { sp[1], sp[2] })
+			end
+		end
+		for _, sp in merged do
+			local u0 = sp[1] < 1e-3 and -ext or sp[1] + 0.02
+			local u1 = sp[2] > L - 1e-3 and L + ext or sp[2] - 0.02
+			band(u0, u1, v0, v1, depth, bmat, bcolor)
+		end
+	end
+	if opts.plinth ~= false then
+		runBand(0, 1.1 + e, t + 0.3 + e, M.Sandstone, C.plinth, 0)
+	end
+	if opts.cornice ~= false then
+		runBand(h - 0.5 - e, h + 0.15 + e, t + 0.5 + e, M.Limestone, C.trim, 0.05)
+	end
+	for _, v in opts.bands or {} do
+		runBand(v - 0.2 - e, v + 0.2 + e, t + 0.3 + e, M.Limestone, C.trim, 0)
 	end
 
 	-- Opening dressing: pointed arches over doors and windows, voxel walls in feature holes.
@@ -734,7 +760,7 @@ local function buildWalls()
 		stairs(s * 109.6, 0, 82, s < 0 and "+X" or "-X", 9.6, 6, 8)
 		stairs(s * 34.4, 0, 82, s < 0 and "-X" or "+X", 9.6, 6, 8)
 		-- Low curbs along the canal edges
-		for _, r in { { -104, 66, -40, 66 }, { -40, 54, -28, 54 } } do
+		for _, r in { { -104, 66, -40, 66 }, { -34, 54, -28, 54 } } do
 			local x0, x1 = s * r[1], s * r[3]
 			box(math.min(x0, x1), 0, r[2] - 0.6, math.max(x0, x1), 0.8, r[2] + 0.2, M.Sandstone, C.trim)
 		end
@@ -966,7 +992,7 @@ local function buildBackdrop()
 		local w, d, h = rng:NextNumber(14, 22), rng:NextNumber(14, 22), rng:NextNumber(18, 46)
 		local color = C.walls[rng:NextInteger(1, #C.walls)]
 		box(p[1] - w / 2, -1, p[2] - d / 2, p[1] + w / 2, h, p[2] + d / 2, M.Plaster, color, { CanQuery = false })
-		box(p[1] - w / 2 - 0.3, h - 0.6, p[2] - d / 2 - 0.3, p[1] + w / 2 + 0.3, h, p[2] + d / 2 + 0.3, M.Limestone, C.trim, { CanQuery = false })
+		box(p[1] - w / 2 - 0.3, h - 0.6, p[2] - d / 2 - 0.3, p[1] + w / 2 + 0.3, h + 0.08, p[2] + d / 2 + 0.3, M.Limestone, C.trim, { CanQuery = false })
 		if rng:NextNumber() < 0.15 then
 			kit("Dome", CFrame.new(p[1], h, p[2]), math.min(w, d) / 22, { Shell = { rng:NextNumber() < 0.5 and C.trim or Color3.fromRGB(70, 130, 150), M.Plaster } })
 		end
