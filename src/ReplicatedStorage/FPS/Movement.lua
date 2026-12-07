@@ -360,22 +360,34 @@ end
 -- Evostrike drives its own collider. Here the Humanoid stays in charge of collisions, steps,
 -- jumping and vaulting; this only decides the horizontal velocity each frame with Source's
 -- friction and acceleration rules, then asks the Humanoid to walk at exactly that velocity.
-local controls = nil
-task.spawn(function()
-	local ok, pm = pcall(function()
-		return require(player:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule"))
-	end)
-	if ok and pm then
-		controls = pm:GetControls()
+-- Input comes from the keys directly (newer places run Roblox's default controls inside the
+-- engine, with no PlayerModule to ask), plus a gamepad's left stick.
+local function moveInput()
+	if UserInputService:GetFocusedTextBox() then
+		return Vector3.zero
 	end
-end)
+	local function down(a, b)
+		return (UserInputService:IsKeyDown(a) or UserInputService:IsKeyDown(b)) and 1 or 0
+	end
+	local x = down(Enum.KeyCode.D, Enum.KeyCode.Right) - down(Enum.KeyCode.A, Enum.KeyCode.Left)
+	local z = down(Enum.KeyCode.S, Enum.KeyCode.Down) - down(Enum.KeyCode.W, Enum.KeyCode.Up)
+	local v = Vector3.new(x, 0, z)
+	if v.Magnitude < 0.05 then
+		for _, st in UserInputService:GetGamepadState(Enum.UserInputType.Gamepad1) do
+			if st.KeyCode == Enum.KeyCode.Thumbstick1 and st.Position.Magnitude > 0.2 then
+				v = Vector3.new(st.Position.X, 0, -st.Position.Y)
+			end
+		end
+	end
+	return v.Magnitude > 1 and v.Unit or v
+end
 
 local vel = Vector3.zero
 local wasAir = false
 local landedAt = -math.huge
 
 local function wishDirection(hum)
-	local mv = controls and controls:GetMoveVector() or Vector3.zero
+	local mv = moveInput()
 	if mv.Magnitude < 0.05 then
 		return Vector3.zero, 0
 	end
