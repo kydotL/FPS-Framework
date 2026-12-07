@@ -7,7 +7,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local MapData = require(ReplicatedStorage.FPS.MapData)
 local Destruction = require(script.Parent.Destruction)
-local DesertBuilder = require(script.Parent.DesertBuilder)
 local Dummies = require(script.Parent.Dummies)
 
 local MapManager = {}
@@ -174,18 +173,13 @@ function MapManager.load(name)
 		-- which is what floorAt returns when there is no Geometry to hit.
 		range.Parent = workspace
 	else
-		local geo
-		if data.builder == "Desert" then
-			geo = DesertBuilder.build()
-		else
-			local maps = ServerStorage:FindFirstChild("FPSMaps")
-			local src = maps and maps:FindFirstChild(data.geometry)
-			if not src then
-				warn("Map geometry missing: ServerStorage.FPSMaps." .. tostring(data.geometry))
-				return false
-			end
-			geo = src.Geometry:Clone()
+		local maps = ServerStorage:FindFirstChild("FPSMaps")
+		local src = maps and maps:FindFirstChild(data.geometry)
+		if not src then
+			warn("Map geometry missing: ServerStorage.FPSMaps." .. tostring(data.geometry))
+			return false
 		end
+		local geo = src.Geometry:Clone()
 		range.Parent = ServerStorage
 		geo.Name = "Geometry"
 		if data.floor then

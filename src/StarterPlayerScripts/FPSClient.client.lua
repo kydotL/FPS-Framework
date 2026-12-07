@@ -145,7 +145,7 @@ label({
 	TextXAlignment = Enum.TextXAlignment.Left,
 	TextSize = 14,
 	Font = Enum.Font.GothamMedium,
-	Text = "1-4 guns · Right-click aim · R reload · T attachments · M maps · Shift sprint · C crouch · Z prone · Q/E lean · Space vault · F knife (hold to keep)",
+	Text = "1-4 guns · Right-click aim · R reload · T attachments · Shift sprint · C crouch · Z prone · Q/E lean · Space vault · F knife (hold to keep)",
 }, gui)
 
 local mapLabel = label({ Size = UDim2.fromOffset(300, 22), AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 40), TextXAlignment = Enum.TextXAlignment.Right, TextSize = 16, Font = Enum.Font.GothamBold, Text = "" }, gui)
