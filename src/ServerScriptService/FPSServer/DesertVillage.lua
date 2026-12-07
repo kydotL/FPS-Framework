@@ -609,7 +609,7 @@ local HOUSES = {
 }
 
 local SPAWN = { -- per-team spawn points (west; east is mirrored)
-	{ -122, -14 }, { -122, 0 }, { -122, 14 }, { -114, -8 }, { -114, 8 }, { -110, 0 },
+	{ -122, -11 }, { -122, 0 }, { -122, 11 }, { -113, -7 }, { -113, 7 }, { -110, 0 },
 }
 
 -- Canal and other cuts in the ground (west half; the centre canal spans both).
@@ -838,8 +838,8 @@ local function buildProps(s)
 	end
 	local yaw = s < 0 and 0 or 180
 	-- Caravan camp in the spawn courtyard
-	kit("Tent", CFrame.new(X(-122), 0, -19) * CFrame.Angles(0, math.rad(yaw + 90), 0), 0.9)
-	kit("Tent", CFrame.new(X(-122), 0, 19) * CFrame.Angles(0, math.rad(yaw + 90), 0), 0.9)
+	kit("Tent", CFrame.new(X(-121), 0, -18.5) * CFrame.Angles(0, math.rad(yaw + 90), 0), 0.8)
+	kit("Tent", CFrame.new(X(-121), 0, 18.5) * CFrame.Angles(0, math.rad(yaw + 90), 0), 0.8)
 	kit("Cart", CFrame.new(X(-106), 0, -18) * CFrame.Angles(0, math.rad(yaw + 30), 0))
 	barrels(X(-126), 0, 0, 0)
 	-- North yard
@@ -921,7 +921,7 @@ local function buildBackdrop()
 			kit("Dome", CFrame.new(p[1], h, p[2]), math.min(w, d) / 22, { Shell = { rng:NextNumber() < 0.5 and C.trim or Color3.fromRGB(70, 130, 150), M.Plaster } })
 		end
 	end
-	box(-420, -2, -420, 420, -0.31, 420, M.Sand, C.sand, { CanQuery = false })
+	slab({ -420, -420, 420, 420 }, { { -132, -92, 132, 92 } }, -0.31, 2, M.Sand, C.sand, { CanQuery = false })
 	for i = 1, 26 do
 		local a = i / 26 * math.pi * 2
 		local r = rng:NextNumber(300, 380)

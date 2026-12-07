@@ -49,8 +49,14 @@ local function label(part, face, text, color)
 end
 
 -- Builds a voxel wall of `kind` standing on `cf` (cf at the bottom centre, wall runs along its X).
-function Destruction.buildWall(kind, cf, parent)
+-- style (optional, per map) overrides colors and material so the wall matches the map.
+function Destruction.buildWall(kind, cf, parent, style)
 	local k = Destruction.Kinds[kind]
+	if style then
+		k = table.clone(k)
+		k.colors = style.colors or k.colors
+		k.material = style.material or k.material
+	end
 	local model = Instance.new("Model")
 	model.Name = kind .. "Wall"
 	local nx = math.floor(k.width / k.voxel)
@@ -118,11 +124,13 @@ function Destruction.buildWall(kind, cf, parent)
 end
 
 -- Low cover you vault over: a concrete barrier with a sandbag top.
-function Destruction.buildLowWall(cf, parent)
+-- style (optional) = { color, footColor, material } to match the map, e.g. a mud-brick wall.
+function Destruction.buildLowWall(cf, parent, style)
+	style = style or {}
 	local model = Instance.new("Model")
 	model.Name = "LowWall"
-	newPart({ Name = "Barrier", Size = Vector3.new(12, 2.6, 1.6), CFrame = cf * CFrame.new(0, 1.3, 0), Color = Color3.fromRGB(170, 168, 160), Material = Enum.Material.Concrete }, model)
-	newPart({ Name = "BarrierFoot", Size = Vector3.new(12, 0.6, 2.4), CFrame = cf * CFrame.new(0, 0.3, 0), Color = Color3.fromRGB(160, 158, 150), Material = Enum.Material.Concrete }, model)
+	newPart({ Name = "Barrier", Size = Vector3.new(12, 2.6, 1.6), CFrame = cf * CFrame.new(0, 1.3, 0), Color = style.color or Color3.fromRGB(170, 168, 160), Material = style.material or Enum.Material.Concrete }, model)
+	newPart({ Name = "BarrierFoot", Size = Vector3.new(12, 0.6, 2.4), CFrame = cf * CFrame.new(0, 0.3, 0), Color = style.footColor or Color3.fromRGB(160, 158, 150), Material = style.material or Enum.Material.Concrete }, model)
 	for i = 0, 5 do
 		local bag = newPart({
 			Name = "Sandbag",

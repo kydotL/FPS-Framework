@@ -11,6 +11,7 @@ local RangeBuilder = require(script.RangeBuilder)
 local Destruction = require(script.Destruction)
 local MapManager = require(script.MapManager)
 local Stance = require(script.Stance)
+local TDM = require(script.TDM)
 
 -- Remotes
 local remotes = FPS:FindFirstChild("Remotes")
@@ -151,7 +152,7 @@ local function applyHit(shooter, stats, hit, dir)
 			return nil
 		end
 		local hitPlayer = Players:GetPlayerFromCharacter(hit.character)
-		if hitPlayer == shooter then
+		if hitPlayer == shooter or not TDM.canDamage(shooter, hitPlayer) then
 			return nil
 		end
 		local isHead = inst.Name == "Head"
@@ -163,6 +164,9 @@ local function applyHit(shooter, stats, hit, dir)
 		hum:TakeDamage(dmg)
 		if hum.Health > 0 and not inst.Anchored and not hitPlayer then
 			inst:ApplyImpulseAtPosition(push * inst.AssemblyMass * 0.5, hit.position)
+		end
+		if hum.Health <= 0 then
+			TDM.onKill(shooter, hit.character)
 		end
 		return dmg, isHead, hum.Health <= 0, hit.character
 	end
@@ -205,6 +209,11 @@ FireRemote.OnServerEvent:Connect(function(player, name, origin, lookDir, seed, a
 	end
 	w.lastShot = now
 	w.ammo -= 1
+	-- Firing ends spawn protection early.
+	local ff = char:FindFirstChildOfClass("ForceField")
+	if ff then
+		ff:Destroy()
+	end
 
 	local spreadDeg = aiming and stats.adsSpread or stats.hipSpread
 	local dirs = Ballistics.spread(origin, lookDir.Unit, seed, stats.pellets, spreadDeg)
@@ -292,7 +301,8 @@ KnifeRemote.OnServerEvent:Connect(function(player, origin, lookDir)
 	local target = Ballistics.findCharacter(inst)
 	if target then
 		local thum = target:FindFirstChildOfClass("Humanoid")
-		if not thum or thum.Health <= 0 or Players:GetPlayerFromCharacter(target) == player then
+		local victim = Players:GetPlayerFromCharacter(target)
+		if not thum or thum.Health <= 0 or victim == player or not TDM.canDamage(player, victim) then
 			return
 		end
 		local troot = target:FindFirstChild("HumanoidRootPart") or target.PrimaryPart
@@ -308,6 +318,9 @@ KnifeRemote.OnServerEvent:Connect(function(player, origin, lookDir)
 		target:SetAttribute("LastHitPart", inst.Name == "Target" and "Torso" or inst.Name)
 		target:SetAttribute("LastHitPos", res.Position)
 		thum:TakeDamage(dmg)
+		if thum.Health <= 0 then
+			TDM.onKill(player, target)
+		end
 		HitConfirm:FireClient(player, res.Position, dmg, back, thum.Health <= 0)
 		KnifeFx:FireAllClients(res.Position, res.Normal, true)
 	else

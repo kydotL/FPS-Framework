@@ -13,10 +13,15 @@
       }
     },
     "StarterPlayer": {
-      "$properties": { "CameraMode": "LockFirstPerson" },
+      "$properties": {
+        "CameraMode": "LockFirstPerson"
+      },
       "StarterPlayerScripts": {
         "FPSClient": {
           "$path": "src/StarterPlayerScripts/FPSClient.client.lua"
+        },
+        "TDMHud": {
+          "$path": "src/StarterPlayerScripts/TDMHud.client.lua"
         }
       }
     }
