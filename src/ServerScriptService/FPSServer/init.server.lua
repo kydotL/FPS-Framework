@@ -39,6 +39,8 @@ local StanceRemote = remote("Stance", "RemoteEvent")
 local SwitchMap = remote("SwitchMap", "RemoteEvent")
 local MapChanged = remote("MapChanged", "RemoteEvent")
 local WallFx = remote("WallFx", "RemoteEvent")
+local KnifeRemote = remote("Knife", "RemoteEvent")
+local KnifeFx = remote("KnifeFx", "RemoteEvent")
 
 -- World: the range is one of the maps; MapManager swaps maps when someone presses M.
 local range = RangeBuilder.build()
@@ -238,5 +240,80 @@ FireRemote.OnServerEvent:Connect(function(player, name, origin, lookDir, seed, a
 		if other ~= player then
 			ShotFx:FireClient(other, origin, endPoints, stats.suppressed)
 		end
+	end
+end)
+
+-- Knife: the client only says "I slashed from here, this way". The server checks the rate and
+-- position, sweeps a sphere from the camera itself, and decides damage (backstabs do more).
+local lastSlash = {}
+Players.PlayerRemoving:Connect(function(player)
+	lastSlash[player] = nil
+end)
+KnifeRemote.OnServerEvent:Connect(function(player, origin, lookDir)
+	local K = WeaponData.Knife
+	if typeof(origin) ~= "Vector3" or typeof(lookDir) ~= "Vector3" then
+		return
+	end
+	if lookDir.Magnitude < 0.5 or lookDir.Magnitude ~= lookDir.Magnitude then
+		return
+	end
+	local char = player.Character
+	local head = char and char:FindFirstChild("Head")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not head or not hum or hum.Health <= 0 then
+		return
+	end
+	if (origin - head.Position).Magnitude > 8 then
+		return
+	end
+	local now = os.clock()
+	if now - (lastSlash[player] or 0) < K.minInterval then
+		return
+	end
+	lastSlash[player] = now
+	local st = states[player]
+	if st and st.equipped and st.weapons[st.equipped] then
+		local w = st.weapons[st.equipped]
+		w.reloadUntil = 0
+		w.reloadToken += 1 -- a knife slash cancels a reload
+	end
+
+	local dir = lookDir.Unit
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { char }
+	-- Start the sweep a little behind the camera so a target pressed against you still counts.
+	local start = origin - dir * K.radius
+	local res = workspace:Spherecast(start, K.radius, dir * (K.range + K.radius), params)
+	if not res then
+		return
+	end
+	local inst = res.Instance
+	local target = Ballistics.findCharacter(inst)
+	if target then
+		local thum = target:FindFirstChildOfClass("Humanoid")
+		if not thum or thum.Health <= 0 or Players:GetPlayerFromCharacter(target) == player then
+			return
+		end
+		local troot = target:FindFirstChild("HumanoidRootPart") or target.PrimaryPart
+		local flat = Vector3.new(dir.X, 0, dir.Z)
+		local back = false
+		if troot and flat.Magnitude > 0.1 then
+			local facing = Vector3.new(troot.CFrame.LookVector.X, 0, troot.CFrame.LookVector.Z)
+			back = facing.Magnitude > 0.1 and facing.Unit:Dot(flat.Unit) > K.backstabDot
+		end
+		local dmg = back and K.backstabDamage or K.damage
+		local push = dir * K.knockback
+		target:SetAttribute("LastHitImpulse", push)
+		target:SetAttribute("LastHitPart", inst.Name == "Target" and "Torso" or inst.Name)
+		target:SetAttribute("LastHitPos", res.Position)
+		thum:TakeDamage(dmg)
+		HitConfirm:FireClient(player, res.Position, dmg, back, thum.Health <= 0)
+		KnifeFx:FireAllClients(res.Position, res.Normal, true)
+	else
+		if inst:GetAttribute("Voxel") then
+			Destruction.hit(inst, res.Position, res.Normal, K, dir)
+		end
+		KnifeFx:FireAllClients(res.Position, res.Normal, false)
 	end
 end)

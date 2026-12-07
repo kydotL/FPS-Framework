@@ -61,6 +61,25 @@ WeaponData.Weapons = {
 	},
 }
 
+-- Combat knife (F). Tap F for a quick slash with the gun lowered; hold F to keep the knife out,
+-- then left click slashes. All numbers are guesses. The server does the hit check (init.server.lua).
+WeaponData.Knife = {
+	display = "Combat Knife",
+	damage = 50, -- front or side hit
+	backstabDamage = 120, -- hit from behind (attack direction within ~50 degrees of the target's facing)
+	backstabDot = 0.65,
+	range = 5.5, -- studs from the camera
+	radius = 0.9, -- swept sphere, so a slash doesn't need pixel aim
+	swingTime = 0.38, -- one slash animation, knife in hand
+	quickTime = 0.42, -- quick slash animation (gun lowered)
+	hitAt = 0.35, -- fraction of the swing when the hit is checked
+	minInterval = 0.3, -- server refuses slashes faster than this
+	equipHold = 0.3, -- hold F this long to keep the knife out
+	knockback = 10,
+	voxelRadius = 0.9, -- knives chip breakable walls a little (never .50 cal walls)
+	walkMult = 1.1,
+}
+
 -- Attachment effects (also guesses). Multipliers stack on the weapon's own stats.
 WeaponData.Attachments = {
 	RedDot = { slot = "Optic", display = "Red Dot (1x)", zoom = 1.25, aimTimeMult = 1.0 },

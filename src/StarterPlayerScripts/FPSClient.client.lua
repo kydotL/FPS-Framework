@@ -140,12 +140,12 @@ end
 
 -- Controls hint
 label({
-	Size = UDim2.fromOffset(900, 22),
+	Size = UDim2.fromOffset(1050, 22),
 	Position = UDim2.fromOffset(16, 12),
 	TextXAlignment = Enum.TextXAlignment.Left,
 	TextSize = 14,
 	Font = Enum.Font.GothamMedium,
-	Text = "1-4 guns · Right-click aim · R reload · T attachments · M maps · Shift sprint · C crouch · Z prone · Q/E lean · Space vault",
+	Text = "1-4 guns · Right-click aim · R reload · T attachments · M maps · Shift sprint · C crouch · Z prone · Q/E lean · Space vault · F knife (hold to keep)",
 }, gui)
 
 local mapLabel = label({ Size = UDim2.fromOffset(300, 22), AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 40), TextXAlignment = Enum.TextXAlignment.Right, TextSize = 16, Font = Enum.Font.GothamBold, Text = "" }, gui)
@@ -246,6 +246,37 @@ local function setGunVisible(visible)
 	end
 end
 
+---------------------------------------------------------------- Knife
+-- mode: "gun" (normal), "quick" (tap F: one slash with the gun lowered), "knife" (held out).
+local K = WeaponData.Knife
+local knife = {
+	mode = "gun",
+	alpha = 0, -- 0 gun up, 1 knife up
+	swingT = 1, -- progress of the current slash (1 = idle)
+	swingTime = K.swingTime,
+	swingSide = 1, -- alternates forehand and backhand
+	hitSent = true,
+	fHeld = false,
+	fDownAt = 0,
+	model = GunBuilder.buildKnife(),
+	parts = {},
+}
+knife.model.Root.Anchored = true
+knife.model:ScaleTo(VIEWMODEL_SCALE)
+for _, p in knife.model:GetDescendants() do
+	if p:IsA("BasePart") then
+		table.insert(knife.parts, p)
+	end
+end
+knife.model.Parent = camera
+
+local function setKnifeVisible(visible)
+	for _, p in knife.parts do
+		p.LocalTransparencyModifier = visible and 0 or 1
+	end
+end
+setKnifeVisible(false)
+
 ---------------------------------------------------------------- HUD updates
 local function updateHud()
 	if not state.equipped then
@@ -253,6 +284,13 @@ local function updateHud()
 	end
 	local s = stats()
 	local w = state.weapons[state.equipped]
+	if knife.mode == "knife" then
+		weaponLabel.Text = K.display
+		ammoLabel.Text = "—"
+		ammoLabel.TextColor3 = Color3.new(1, 1, 1)
+		attLabel.Text = "Left click / F slash · 1-4 back to guns"
+		return
+	end
 	weaponLabel.Text = s.display
 	ammoLabel.Text = string.format("%d / %d", w.ammo, s.magSize)
 	ammoLabel.TextColor3 = (w.ammo <= math.ceil(s.magSize * 0.25)) and Color3.fromRGB(255, 120, 90) or Color3.new(1, 1, 1)
@@ -419,7 +457,7 @@ local function canFire()
 	if not state.equipped or state.reloading or state.menuOpen or state.equipT < 1 then
 		return false
 	end
-	if state.sprintAlpha > 0.3 or Movement.vaulting then
+	if state.sprintAlpha > 0.3 or Movement.vaulting or knife.mode ~= "gun" or knife.alpha > 0.05 then
 		return false
 	end
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
@@ -632,6 +670,101 @@ Movement.blocked = function()
 	return state.menuOpen or mapMenu.open
 end
 
+---------------------------------------------------------------- Knife actions
+local function approach(current, target, rate, dt)
+	if current < target then
+		return math.min(target, current + rate * dt)
+	end
+	return math.max(target, current - rate * dt)
+end
+local function ease(t)
+	return t * t * (3 - 2 * t)
+end
+
+local function canSlash()
+	if state.menuOpen or mapMenu.open or Movement.vaulting then
+		return false
+	end
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	return hum ~= nil and hum.Health > 0 and knife.swingT >= 1
+end
+
+local function startSlash(duration)
+	knife.swingT = 0
+	knife.swingTime = duration
+	knife.swingSide = -knife.swingSide
+	knife.hitSent = false
+	state.sprintHeld = false
+end
+
+local function setKnifeMode(mode)
+	knife.mode = mode
+	if mode ~= "gun" then
+		cancelReload()
+		Remotes.Equip:FireServer(state.equipped) -- tells the server to drop any reload in progress
+	end
+	updateHud()
+end
+
+-- F pressed: in gun mode, a quick slash (the knife stays out if F is still held when it ends).
+local function onKnifeKey()
+	if not canSlash() then
+		return
+	end
+	if knife.mode == "gun" then
+		setKnifeMode("quick")
+		startSlash(K.quickTime)
+	else
+		startSlash(K.swingTime)
+	end
+end
+
+-- Runs every frame from the viewmodel step.
+local function updateKnife(dt)
+	if knife.swingT < 1 then
+		knife.swingT = math.min(1, knife.swingT + dt / knife.swingTime)
+		if not knife.hitSent and knife.swingT >= K.hitAt then
+			knife.hitSent = true
+			Remotes.Knife:FireServer(camera.CFrame.Position, camera.CFrame.LookVector)
+		end
+		if knife.swingT >= 1 and knife.mode == "quick" then
+			setKnifeMode((knife.fHeld and os.clock() - knife.fDownAt >= K.equipHold) and "knife" or "gun")
+		end
+	end
+	-- Holding F in gun mode (e.g. pressed while a slash was blocked) also brings the knife out.
+	if knife.mode == "gun" and knife.fHeld and os.clock() - knife.fDownAt >= K.equipHold and canSlash() then
+		setKnifeMode("knife")
+	end
+	if knife.mode == "knife" and state.triggerDown and canSlash() then
+		startSlash(K.swingTime)
+	end
+	knife.alpha = math.clamp(knife.alpha + (knife.mode ~= "gun" and 1 or -1) * dt / 0.12, 0, 1)
+end
+
+-- Slash pose relative to the camera. Keyframes: wind up out to one side, cut across, recover.
+local KNIFE_HOLD = CFrame.new(0.55, -0.55, -1.05) * CFrame.Angles(math.rad(12), math.rad(8), math.rad(-15))
+local function knifePose()
+	local t = knife.swingT
+	local side = knife.swingSide
+	local wind, cut, rec
+	if t < 0.25 then
+		wind, cut, rec = ease(t / 0.25), 0, 0
+	elseif t < 0.55 then
+		wind, cut, rec = 1, ease((t - 0.25) / 0.3), 0
+	else
+		wind, cut, rec = 1, 1, ease((t - 0.55) / 0.45)
+	end
+	local active = (t < 1) and 1 or 0
+	-- Wind up: out to the side and up, blade turned edge-first.
+	local up = CFrame.new(0.35 * side, 0.35, 0.15) * CFrame.Angles(math.rad(10), math.rad(35) * side, math.rad(-70) * side)
+	-- Cut: across the screen and down, ending on the other side.
+	local down = CFrame.new(-0.75 * side, -0.25, -0.35) * CFrame.Angles(math.rad(-15), math.rad(-45) * side, math.rad(-80) * side)
+	local pose = CFrame.new():Lerp(up, wind * active)
+	pose = pose:Lerp(down, cut * active)
+	pose = pose:Lerp(CFrame.new(), rec * active)
+	return KNIFE_HOLD * pose
+end
+
 ---------------------------------------------------------------- Input
 UserInputService.InputBegan:Connect(function(input, processed)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
@@ -639,7 +772,11 @@ UserInputService.InputBegan:Connect(function(input, processed)
 			return
 		end
 		state.triggerDown = true
-		if canFire() then
+		if knife.mode == "knife" then
+			if canSlash() then
+				startSlash(K.swingTime)
+			end
+		elseif canFire() then
 			fire()
 		elseif state.equipped and state.weapons[state.equipped].ammo <= 0 then
 			reload()
@@ -650,8 +787,14 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		end
 	elseif processed then
 		return
+	elseif input.KeyCode == Enum.KeyCode.F then
+		knife.fHeld = true
+		knife.fDownAt = os.clock()
+		onKnifeKey()
 	elseif input.KeyCode == Enum.KeyCode.R then
-		reload()
+		if knife.mode == "gun" then
+			reload()
+		end
 	elseif input.KeyCode == Enum.KeyCode.T then
 		if mapMenu.open then
 			mapMenu.setOpen(false)
@@ -666,7 +809,13 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		local keys = { Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three, Enum.KeyCode.Four }
 		local i = table.find(keys, input.KeyCode)
 		if i then
-			equip(WeaponData.Order[i])
+			if knife.mode ~= "gun" and knife.swingT >= 1 then
+				setKnifeMode("gun")
+				state.equipT = 0
+			end
+			if knife.mode == "gun" then
+				equip(WeaponData.Order[i])
+			end
 		end
 	end
 end)
@@ -678,6 +827,8 @@ UserInputService.InputEnded:Connect(function(input)
 		state.aimHeld = false
 	elseif input.KeyCode == Enum.KeyCode.LeftShift then
 		state.sprintHeld = false
+	elseif input.KeyCode == Enum.KeyCode.F then
+		knife.fHeld = false
 	end
 end)
 
@@ -701,6 +852,10 @@ Remotes.WallFx.OnClientEvent:Connect(function(pos, normal, color, n)
 	end
 end)
 
+Remotes.KnifeFx.OnClientEvent:Connect(function(pos, normal, flesh)
+	Effects.play(flesh and "ImpactFlesh" or "ImpactHard", CFrame.lookAt(pos, pos + normal))
+end)
+
 Remotes.MapChanged.OnClientEvent:Connect(function()
 	cancelReload()
 	if mapMenu.open then
@@ -715,20 +870,15 @@ Remotes.ShotFx.OnClientEvent:Connect(function(origin, endPoints, suppressed)
 end)
 
 ---------------------------------------------------------------- Per frame
-local function approach(current, target, rate, dt)
-	if current < target then
-		return math.min(target, current + rate * dt)
-	end
-	return math.max(target, current - rate * dt)
-end
-local function ease(t)
-	return t * t * (3 - 2 * t)
-end
 
 local function onCharacter(char)
 	player.CameraMode = Enum.CameraMode.LockFirstPerson
 	local hum = char:WaitForChild("Humanoid")
 	hum.WalkSpeed = 16
+	knife.mode = "gun"
+	knife.swingT = 1
+	knife.alpha = 0
+	updateHud()
 	for _, w in state.weapons do
 		w.ammo = w.ammo -- keep ammo through respawn on the test range
 	end
@@ -747,13 +897,16 @@ RunService:BindToRenderStep("FPSViewmodel", Enum.RenderPriority.Camera.Value + 1
 	local alive = hum and hum.Health > 0
 	local s = stats()
 
+	updateKnife(dt)
+	local kA = ease(knife.alpha)
+
 	-- Automatic fire
 	if state.triggerDown and s.auto and canFire() then
 		fire()
 	end
 
 	-- State blends
-	local wantAim = state.aimHeld and not state.reloading and not state.menuOpen and state.sprintAlpha < 0.5 and alive
+	local wantAim = state.aimHeld and knife.mode == "gun" and not state.reloading and not state.menuOpen and state.sprintAlpha < 0.5 and alive
 	state.aimAlpha = approach(state.aimAlpha, wantAim and 1 or 0, 1 / s.aimTime, dt)
 	local moving = hum and hum.MoveDirection.Magnitude > 0.1
 	local wantSprint = state.sprintHeld and moving and not state.aimHeld and not state.menuOpen and Movement.canSprint()
@@ -762,7 +915,7 @@ RunService:BindToRenderStep("FPSViewmodel", Enum.RenderPriority.Camera.Value + 1
 	state.equipT = approach(state.equipT, 1, 1 / 0.35, dt)
 	state.cycleT = approach(state.cycleT, 1, 1 / math.max(s.fireInterval * 0.7, 0.1), dt)
 	if hum then
-		hum.WalkSpeed = (16 + 8 * state.sprintAlpha) * (1 - 0.35 * state.aimAlpha) * Movement.speedMult()
+		hum.WalkSpeed = (16 + 8 * state.sprintAlpha) * (1 - 0.35 * state.aimAlpha) * Movement.speedMult() * (knife.mode == "knife" and K.walkMult or 1)
 	end
 
 	-- Field of view and mouse sensitivity follow the sight's zoom.
@@ -796,6 +949,8 @@ RunService:BindToRenderStep("FPSViewmodel", Enum.RenderPriority.Camera.Value + 1
 	pose = pose:Lerp(INSPECT_CF, ease(state.menuAlpha))
 	local sp = ease(state.sprintAlpha)
 	pose = pose * CFrame.new(-0.15 * sp, -0.25 * sp, 0.1 * sp) * CFrame.Angles(math.rad(-15) * sp, math.rad(35) * sp, math.rad(15) * sp)
+	-- Knife out: the gun drops out of view.
+	pose = pose * CFrame.new(0, -1.4 * kA, 0.4 * kA) * CFrame.Angles(math.rad(-60) * kA, 0, 0)
 	local e = 1 - ease(state.equipT)
 	pose = pose * CFrame.new(0, -1.2 * e, 0.3 * e) * CFrame.Angles(math.rad(-50) * e, 0, 0)
 	local r = math.sin(math.clamp(state.reloadT, 0, 1) * math.pi)
@@ -818,14 +973,22 @@ RunService:BindToRenderStep("FPSViewmodel", Enum.RenderPriority.Camera.Value + 1
 	-- Scopes with an overlay hide the gun once you're looking through them.
 	local scoped = s.overlay and a > 0.9
 	scope.Visible = scoped
-	local showGun = alive and not scoped
+	local showGun = alive and not scoped and kA < 0.98
 	setGunVisible(showGun)
 	local root = view.model.Root
-	placeArm(rightArm, camera.CFrame:PointToWorldSpace(RIGHT_SHOULDER), root.RightHand.WorldPosition, showGun)
+	-- Knife: rises from below as the gun drops; the right hand moves to the knife.
+	local showKnife = alive and kA > 0.02
+	setKnifeVisible(showKnife)
+	if showKnife then
+		local kcf = camera.CFrame * bob * CFrame.new(0, -1.3 * (1 - kA), 0.3 * (1 - kA)) * knifePose()
+		knife.model:PivotTo(kcf * CFrame.Angles(math.rad(sw.Y), math.rad(sw.X), 0))
+	end
+	local rightHand = showKnife and kA > 0.5 and knife.model.Root.RightHand.WorldPosition or root.RightHand.WorldPosition
+	placeArm(rightArm, camera.CFrame:PointToWorldSpace(RIGHT_SHOULDER), rightHand, showGun or showKnife)
 	placeArm(leftArm, camera.CFrame:PointToWorldSpace(LEFT_SHOULDER), root.LeftHand.WorldPosition, showGun)
 
 	-- Crosshair spreads with the hip-fire cone and hides when aiming.
-	cross.Visible = a < 0.5 and not state.menuOpen
+	cross.Visible = a < 0.5 and not state.menuOpen and kA < 0.5
 	local gap = 6 + s.hipSpread * 4 * (1 + state.sprintAlpha)
 	for _, cb in crossBars do
 		cb.bar.Position = UDim2.fromOffset(cb.dir.X * (gap + 4), cb.dir.Y * (gap + 4))

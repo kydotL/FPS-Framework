@@ -248,4 +248,35 @@ function GunBuilder.build(weaponName, attachments)
 	return model, { aim = CFrame.new(aimPos), muzzle = CFrame.new(muzzlePos) }
 end
 
+-- Builds the combat knife (Blender meshes "Knife__*" when uploaded, simple parts otherwise).
+-- Item space: grip centre at the origin, blade along -Z, edge down. Attachments: RightHand, Tip.
+function GunBuilder.buildKnife()
+	local model = Instance.new("Model")
+	model.Name = "Knife"
+	local root = Instance.new("Part")
+	root.Name = "Root"
+	root.Size = Vector3.new(0.2, 0.2, 0.2)
+	root.Transparency = 1
+	root.Anchored = true
+	root.CanCollide = false
+	root.CanQuery = false
+	root.CanTouch = false
+	root.CFrame = CFrame.new()
+	root.Parent = model
+	model.PrimaryPart = root
+	local list = meshesFor("Knife")
+	if list then
+		addMeshes(list, CFrame.new(), model, root, {})
+	else
+		makePart({ "Blade", "B", { 0.04, 0.15, 0.76 }, { 0, -0.01, -0.6 }, { 0, 0, 0 }, "chrome", {} }, CFrame.new(), model, root)
+		makePart({ "Guard", "B", { 0.1, 0.25, 0.05 }, { 0, -0.01, -0.195 }, { 0, 0, 0 }, "gun", {} }, CFrame.new(), model, root)
+		makePart({ "Grip", "B", { 0.1, 0.15, 0.45 }, { 0, -0.01, 0.065 }, { 0, 0, 0 }, "rubber", {} }, CFrame.new(), model, root)
+		makePart({ "Pommel", "B", { 0.1, 0.15, 0.06 }, { 0, 0, 0.325 }, { 0, 0, 0 }, "gun", {} }, CFrame.new(), model, root)
+	end
+	point(root, "RightHand", Vector3.new(0, -0.01, 0.02))
+	point(root, "Tip", Vector3.new(0, 0, -0.98))
+	root.Anchored = false
+	return model
+end
+
 return GunBuilder
