@@ -253,6 +253,7 @@ function Dummies.spawn(spot, parent)
 	local homeCF = CFrame.new(spot.Position + Vector3.new(0, 0.1, 0)) -- faces -Z by default; turn to face the firing line
 	homeCF = homeCF * CFrame.Angles(0, math.pi, 0)
 	local model = Dummies.build(homeCF)
+	local gen = parent:GetAttribute("Gen")
 	model.Parent = parent
 	serverOwn(model)
 	local isWalker = spot:GetAttribute("Walker")
@@ -286,7 +287,10 @@ function Dummies.spawn(spot, parent)
 		end
 		task.wait(0.6)
 		model:Destroy()
-		Dummies.spawn(spot, parent)
+		-- Only respawn if the map this dummy belongs to is still loaded.
+		if parent:GetAttribute("Gen") == gen and spot:IsDescendantOf(workspace) then
+			Dummies.spawn(spot, parent)
+		end
 	end)
 	return model
 end

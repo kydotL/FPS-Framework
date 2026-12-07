@@ -55,6 +55,11 @@ Effects.Defs = {
 		{ type = "Burst", texture = "smoke", count = 4, life = { 0.5, 1.0 }, speed = { 1, 4 }, size = { 0.5, 2 }, color = Color3.fromRGB(170, 160, 150), transparency = { 0.4, 1 }, spread = 40 },
 		{ type = "Hole", life = 8, size = 0.22 },
 	},
+	-- Wall chunks breaking off: dust plus fast chips, tinted with the wall's colour.
+	WallDebris = {
+		{ type = "Burst", texture = "smoke", count = 10, life = { 0.8, 1.6 }, speed = { 3, 9 }, size = { 1, 4 }, color = Color3.fromRGB(190, 175, 160), transparency = { 0.3, 1 }, spread = 60 },
+		{ type = "Burst", texture = "spark", count = 12, life = { 0.3, 0.7 }, speed = { 12, 26 }, size = { 0.4, 0.1 }, color = Color3.fromRGB(150, 130, 110), transparency = { 0, 0.6 }, spread = 70 },
+	},
 	ImpactFlesh = {
 		{ type = "Burst", texture = "smoke", count = 6, life = { 0.25, 0.5 }, speed = { 4, 10 }, size = { 0.3, 1 }, color = Color3.fromRGB(200, 30, 30), transparency = { 0.2, 1 }, spread = 40 },
 	},

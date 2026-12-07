@@ -12,6 +12,8 @@ local GunBuilder = require(FPS:WaitForChild("GunBuilder"))
 local Ballistics = require(FPS:WaitForChild("Ballistics"))
 local Effects = require(FPS:WaitForChild("Effects"))
 local Spring = require(FPS:WaitForChild("SpringModule"))
+local Movement = require(FPS:WaitForChild("Movement"))
+local MapData = require(FPS:WaitForChild("MapData"))
 local Remotes = FPS:WaitForChild("Remotes")
 
 local player = Players.LocalPlayer
@@ -138,13 +140,15 @@ end
 
 -- Controls hint
 label({
-	Size = UDim2.fromOffset(560, 22),
+	Size = UDim2.fromOffset(900, 22),
 	Position = UDim2.fromOffset(16, 12),
 	TextXAlignment = Enum.TextXAlignment.Left,
 	TextSize = 14,
 	Font = Enum.Font.GothamMedium,
-	Text = "1-4 switch gun · Right-click aim · R reload · T attachments · Shift sprint",
+	Text = "1-4 guns · Right-click aim · R reload · T attachments · M maps · Shift sprint · C crouch · Z prone · Q/E lean · Space vault",
 }, gui)
+
+local mapLabel = label({ Size = UDim2.fromOffset(300, 22), AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 12), TextXAlignment = Enum.TextXAlignment.Right, TextSize = 16, Font = Enum.Font.GothamBold, Text = "" }, gui)
 
 local reloadLabel = label({ Size = UDim2.fromOffset(200, 24), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 40), Text = "RELOADING", TextSize = 16, Visible = false }, gui)
 
@@ -415,7 +419,7 @@ local function canFire()
 	if not state.equipped or state.reloading or state.menuOpen or state.equipT < 1 then
 		return false
 	end
-	if state.sprintAlpha > 0.3 then
+	if state.sprintAlpha > 0.3 or Movement.vaulting then
 		return false
 	end
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
@@ -547,10 +551,91 @@ do
 	end)
 end
 
+---------------------------------------------------------------- Map menu (M)
+local mapMenu = { open = false }
+do
+	local panel = frame({ Name = "MapMenu", Size = UDim2.fromOffset(300, 0), AutomaticSize = Enum.AutomaticSize.Y, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -30, 0.5, 0), BackgroundColor3 = Color3.fromRGB(18, 18, 24), BackgroundTransparency = 0.08, Visible = false }, gui)
+	corner(panel, 12)
+	local pad = Instance.new("UIPadding")
+	pad.PaddingTop = UDim.new(0, 12)
+	pad.PaddingBottom = UDim.new(0, 12)
+	pad.PaddingLeft = UDim.new(0, 14)
+	pad.PaddingRight = UDim.new(0, 14)
+	pad.Parent = panel
+	local layout = Instance.new("UIListLayout")
+	layout.Padding = UDim.new(0, 6)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = panel
+	label({ Size = UDim2.new(1, 0, 0, 30), TextXAlignment = Enum.TextXAlignment.Left, TextSize = 22, Font = Enum.Font.GothamBlack, Text = "Maps", LayoutOrder = 0 }, panel)
+	local buttons = {}
+	for i, name in MapData.Order do
+		local b = Instance.new("TextButton")
+		b.Name = "Map_" .. name
+		b.Size = UDim2.new(1, 0, 0, 36)
+		b.Font = Enum.Font.GothamBold
+		b.TextSize = 15
+		b.TextXAlignment = Enum.TextXAlignment.Left
+		b.Text = "   " .. MapData.Maps[name].display
+		b.TextColor3 = Color3.new(1, 1, 1)
+		b.BackgroundColor3 = Color3.fromRGB(48, 48, 58)
+		b.LayoutOrder = i
+		b.Parent = panel
+		corner(b, 6)
+		buttons[name] = b
+		b.Activated:Connect(function()
+			Remotes.SwitchMap:FireServer(name)
+			mapMenu.setOpen(false)
+		end)
+	end
+	local close = Instance.new("TextButton")
+	close.Name = "Close"
+	close.Size = UDim2.new(1, 0, 0, 28)
+	close.Font = Enum.Font.GothamBold
+	close.TextSize = 13
+	close.Text = "Close (M) · switching respawns everyone"
+	close.TextColor3 = Color3.fromRGB(200, 200, 200)
+	close.BackgroundColor3 = Color3.fromRGB(60, 60, 70)
+	close.Modal = true
+	close.LayoutOrder = 100
+	close.Parent = panel
+	corner(close, 6)
+	close.Activated:Connect(function()
+		mapMenu.setOpen(false)
+	end)
+
+	function mapMenu.refresh()
+		local cur = workspace:GetAttribute("CurrentMap")
+		mapLabel.Text = cur and ("Map: " .. MapData.Maps[cur].display) or ""
+		for name, b in buttons do
+			local on = name == cur
+			b.BackgroundColor3 = on and Color3.fromRGB(255, 160, 40) or Color3.fromRGB(48, 48, 58)
+			b.TextColor3 = on and Color3.fromRGB(20, 20, 20) or Color3.new(1, 1, 1)
+		end
+	end
+	function mapMenu.setOpen(open)
+		if open and state.menuOpen then
+			menu.setOpen(false)
+		end
+		mapMenu.open = open
+		panel.Visible = open
+		UserInputService.MouseIconEnabled = open or state.menuOpen
+		if open then
+			state.triggerDown = false
+			state.aimHeld = false
+			mapMenu.refresh()
+		end
+	end
+	workspace:GetAttributeChangedSignal("CurrentMap"):Connect(mapMenu.refresh)
+	mapMenu.refresh()
+end
+Movement.blocked = function()
+	return state.menuOpen or mapMenu.open
+end
+
 ---------------------------------------------------------------- Input
 UserInputService.InputBegan:Connect(function(input, processed)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
-		if processed or state.menuOpen then
+		if processed or state.menuOpen or mapMenu.open then
 			return
 		end
 		state.triggerDown = true
@@ -560,7 +645,7 @@ UserInputService.InputBegan:Connect(function(input, processed)
 			reload()
 		end
 	elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
-		if not state.menuOpen then
+		if not state.menuOpen and not mapMenu.open then
 			state.aimHeld = true
 		end
 	elseif processed then
@@ -568,9 +653,15 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	elseif input.KeyCode == Enum.KeyCode.R then
 		reload()
 	elseif input.KeyCode == Enum.KeyCode.T then
+		if mapMenu.open then
+			mapMenu.setOpen(false)
+		end
 		menu.setOpen(not state.menuOpen)
+	elseif input.KeyCode == Enum.KeyCode.M then
+		mapMenu.setOpen(not mapMenu.open)
 	elseif input.KeyCode == Enum.KeyCode.LeftShift then
 		state.sprintHeld = true
+		Movement.onSprint()
 	else
 		local keys = { Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three, Enum.KeyCode.Four }
 		local i = table.find(keys, input.KeyCode)
@@ -601,6 +692,20 @@ end)
 Remotes.HitConfirm.OnClientEvent:Connect(function(pos, damage, head, killed)
 	showHitMarker(killed, head)
 	Effects.damageNumber(pos, damage, head, killed)
+end)
+
+Remotes.WallFx.OnClientEvent:Connect(function(pos, normal, color, n)
+	Effects.play("WallDebris", CFrame.lookAt(pos, pos + normal), { color = color })
+	if n and n > 8 then
+		Effects.play("WallDebris", CFrame.lookAt(pos, pos + normal) * CFrame.new(0, 0, -1), { color = color })
+	end
+end)
+
+Remotes.MapChanged.OnClientEvent:Connect(function()
+	cancelReload()
+	if mapMenu.open then
+		mapMenu.setOpen(false)
+	end
 end)
 
 Remotes.ShotFx.OnClientEvent:Connect(function(origin, endPoints, suppressed)
@@ -651,13 +756,13 @@ RunService:BindToRenderStep("FPSViewmodel", Enum.RenderPriority.Camera.Value + 1
 	local wantAim = state.aimHeld and not state.reloading and not state.menuOpen and state.sprintAlpha < 0.5 and alive
 	state.aimAlpha = approach(state.aimAlpha, wantAim and 1 or 0, 1 / s.aimTime, dt)
 	local moving = hum and hum.MoveDirection.Magnitude > 0.1
-	local wantSprint = state.sprintHeld and moving and not state.aimHeld and not state.menuOpen
+	local wantSprint = state.sprintHeld and moving and not state.aimHeld and not state.menuOpen and Movement.canSprint()
 	state.sprintAlpha = approach(state.sprintAlpha, wantSprint and 1 or 0, 5, dt)
 	state.menuAlpha = approach(state.menuAlpha, state.menuOpen and 1 or 0, 5, dt)
 	state.equipT = approach(state.equipT, 1, 1 / 0.35, dt)
 	state.cycleT = approach(state.cycleT, 1, 1 / math.max(s.fireInterval * 0.7, 0.1), dt)
 	if hum then
-		hum.WalkSpeed = (16 + 8 * state.sprintAlpha) * (1 - 0.35 * state.aimAlpha)
+		hum.WalkSpeed = (16 + 8 * state.sprintAlpha) * (1 - 0.35 * state.aimAlpha) * Movement.speedMult()
 	end
 
 	-- Field of view and mouse sensitivity follow the sight's zoom.
@@ -671,6 +776,8 @@ RunService:BindToRenderStep("FPSViewmodel", Enum.RenderPriority.Camera.Value + 1
 	local delta = ck - lastCamKick
 	lastCamKick = ck
 	camera.CFrame = camera.CFrame * CFrame.Angles(math.rad(delta.X), math.rad(delta.Y), 0)
+	-- Lean roll (the camera module rebuilds the camera every frame, so this never builds up).
+	camera.CFrame = camera.CFrame * Movement.update(dt)
 
 	-- Sway from mouse movement, bob from walking.
 	local md = UserInputService:GetMouseDelta()
@@ -694,6 +801,10 @@ RunService:BindToRenderStep("FPSViewmodel", Enum.RenderPriority.Camera.Value + 1
 	local r = math.sin(math.clamp(state.reloadT, 0, 1) * math.pi)
 	if state.reloading then
 		pose = pose * CFrame.new(0, -0.35 * r, 0.1 * r) * CFrame.Angles(math.rad(20) * r, math.rad(10) * r, math.rad(35) * r)
+	end
+	local v = Movement.vaultAlpha
+	if v > 0 then
+		pose = pose * CFrame.new(0.1 * v, -0.5 * v, 0.2 * v) * CFrame.Angles(math.rad(-25) * v, math.rad(10) * v, math.rad(25) * v)
 	end
 	local c = math.sin(state.cycleT * math.pi)
 	pose = pose * CFrame.new(0, -0.04 * c, 0.12 * c) * CFrame.Angles(math.rad(6) * c, 0, math.rad(-10) * c)

@@ -8,7 +8,9 @@ local FPS = ReplicatedStorage:WaitForChild("FPS")
 local WeaponData = require(FPS.WeaponData)
 local Ballistics = require(FPS.Ballistics)
 local RangeBuilder = require(script.RangeBuilder)
-local Dummies = require(script.Dummies)
+local Destruction = require(script.Destruction)
+local MapManager = require(script.MapManager)
+local Stance = require(script.Stance)
 
 -- Remotes
 local remotes = FPS:FindFirstChild("Remotes")
@@ -33,16 +35,25 @@ local AmmoRemote = remote("Ammo", "RemoteEvent")
 local HitConfirm = remote("HitConfirm", "RemoteEvent")
 local ShotFx = remote("ShotFx", "RemoteEvent")
 local SetAttachment = remote("SetAttachment", "RemoteFunction")
+local StanceRemote = remote("Stance", "RemoteEvent")
+local SwitchMap = remote("SwitchMap", "RemoteEvent")
+local MapChanged = remote("MapChanged", "RemoteEvent")
+local WallFx = remote("WallFx", "RemoteEvent")
 
--- World
+-- World: the range is one of the maps; MapManager swaps maps when someone presses M.
 local range = RangeBuilder.build()
 local dummyFolder = workspace:FindFirstChild("Dummies") or Instance.new("Folder")
 dummyFolder.Name = "Dummies"
 dummyFolder.Parent = workspace
 dummyFolder:ClearAllChildren()
-for _, spot in range.DummySpots:GetChildren() do
-	Dummies.spawn(spot, dummyFolder)
-end
+MapManager.init({
+	range = range,
+	dummyFolder = dummyFolder,
+	switchRemote = SwitchMap,
+	changedRemote = MapChanged,
+	fxRemote = WallFx,
+})
+Stance.init(StanceRemote)
 
 -- Per-player weapon state
 local states = {}
@@ -154,7 +165,7 @@ local function applyHit(shooter, stats, hit, dir)
 		return dmg, isHead, hum.Health <= 0, hit.character
 	end
 	if inst:GetAttribute("Voxel") then
-		RangeBuilder.breakVoxels(range, hit.position, stats.voxelRadius, dir.Unit)
+		Destruction.hit(inst, hit.position, hit.normal, stats, dir)
 	elseif inst:IsA("BasePart") and not inst.Anchored then
 		inst:ApplyImpulseAtPosition(dir.Unit * stats.knockback * inst.AssemblyMass * 0.3, hit.position)
 	end

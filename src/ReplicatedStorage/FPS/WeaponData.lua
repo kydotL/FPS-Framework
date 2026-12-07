@@ -27,6 +27,7 @@ WeaponData.Weapons = {
 		hipSpread = 6.0, adsSpread = 0.0, recoilUp = 6.0, recoilSide = 1.0,
 		falloffStart = 2000, falloffEnd = 3000, falloffMin = 0.8,
 		penetration = 3.0, knockback = 60, voxelRadius = 2.2,
+		breaksHeavy = true, -- the only gun that breaks ".50 CAL ONLY" walls
 		aimTime = 0.3, ironZoom = 1.3,
 		hipOffset = Vector3.new(0.5, -0.55, -1.4), aimDistance = 1.5,
 		optics = { "RedDot", "Holo", "ACOG", "Sniper8x" },
