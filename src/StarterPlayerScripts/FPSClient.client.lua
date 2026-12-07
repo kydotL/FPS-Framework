@@ -148,7 +148,7 @@ label({
 	Text = "1-4 guns · Right-click aim · R reload · T attachments · M maps · Shift sprint · C crouch · Z prone · Q/E lean · Space vault",
 }, gui)
 
-local mapLabel = label({ Size = UDim2.fromOffset(300, 22), AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 12), TextXAlignment = Enum.TextXAlignment.Right, TextSize = 16, Font = Enum.Font.GothamBold, Text = "" }, gui)
+local mapLabel = label({ Size = UDim2.fromOffset(300, 22), AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 40), TextXAlignment = Enum.TextXAlignment.Right, TextSize = 16, Font = Enum.Font.GothamBold, Text = "" }, gui)
 
 local reloadLabel = label({ Size = UDim2.fromOffset(200, 24), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 40), Text = "RELOADING", TextSize = 16, Visible = false }, gui)
 
