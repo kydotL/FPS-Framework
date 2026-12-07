@@ -423,43 +423,48 @@ local function friction(dt, mult)
 	vel *= newSpeed / speed
 end
 
--- Roblox's Humanoid floats on a hip spring and its legs don't collide, so at the top of even a
--- small jump the body passes over a waist-high wall and the Humanoid steps up onto it. While you
--- are in the air, a local-only "shin" part fills the gap under the body, so a jump only clears
--- things lower than the jump itself. On the ground it is off, so normal stairs still work.
-local shin = nil
-local function updateShin(char, hum, root, air)
-	if not shin or shin.Parent ~= char then
-		shin = Instance.new("Part")
-		shin.Name = "JumpBlocker"
-		shin.Transparency = 1
-		shin.Massless = true
-		shin.CanQuery = false
-		shin.CanTouch = false
-		shin.CastShadow = false
-		shin.CanCollide = false
-		-- frictionless, so it slides down a wall instead of sticking to it
-		shin.CustomPhysicalProperties = PhysicalProperties.new(0.01, 0, 0, 100, 1)
-		local weld = Instance.new("Weld")
-		weld.Part0 = root
-		weld.Part1 = shin
-		weld.Parent = shin
-		shin.Parent = char
+-- Roblox's Humanoid floats on a hip spring and its floor sensor reaches past the body, so near
+-- the top of even a small jump it finds the top of a waist-high wall and stands you on it.
+-- While you are in the air, anything too tall to jump onto (its top above where you took off
+-- plus the jump height) pushes you away and you can't move into it. Walls and cover need a
+-- vault; small things you can still jump onto. On the ground nothing changes, so stairs work.
+local groundY = nil
+local overlapParams = OverlapParams.new()
+overlapParams.FilterType = Enum.RaycastFilterType.Exclude
+local jumpedAt = -math.huge
+local function keepOffTallLedges(char, hum, root, feetY, air)
+	if hum.Jump or hum:GetState() == Enum.HumanoidStateType.Jumping then
+		jumpedAt = os.clock()
 	end
-	local gap = hum.HipHeight - MoveData.jumpBlockerLift
-	if gap < 0.3 then
-		shin.CanCollide = false
+	if not air or not groundY or Movement.vaulting or os.clock() - jumpedAt > 1.2 then
+		groundY = feetY
 		return
 	end
-	-- A little wider and deeper than the root part, so the body can never hang over a ledge
-	-- (the Humanoid's floor sensor would then stand it on top).
-	local size = Vector3.new(root.Size.X + 0.3, gap, root.Size.Z + 0.5)
-	if (shin.Size - size).Magnitude > 0.01 then
-		shin.Size = size
+	local keep = MoveData.ledgeKeepAway
+	local bottom = groundY + MoveData.jumpHeight + MoveData.jumpClearance
+	local top = bottom + 3
+	local centre = Vector3.new(root.Position.X, (bottom + top) / 2, root.Position.Z)
+	overlapParams.FilterDescendantsInstances = { char, workspace.CurrentCamera }
+	local box = CFrame.new(centre) * root.CFrame.Rotation
+	local parts = workspace:GetPartBoundsInBox(box, Vector3.new(keep * 2 + 0.5, top - bottom, keep * 2 + 0.5), overlapParams)
+	for _, part in parts do
+		if part.CanCollide then
+			-- nearest point of the part to us, flattened
+			local lp = part.CFrame:PointToObjectSpace(root.Position)
+			local h = part.Size / 2
+			local cp = part.CFrame:PointToWorldSpace(Vector3.new(math.clamp(lp.X, -h.X, h.X), math.clamp(lp.Y, -h.Y, h.Y), math.clamp(lp.Z, -h.Z, h.Z)))
+			local d = (root.Position - cp) * Vector3.new(1, 0, 1)
+			local dist = d.Magnitude
+			if dist > 0.01 and dist < keep then
+				local n = d / dist
+				local into = vel:Dot(n)
+				if into < 0 then
+					vel -= n * into
+				end
+				vel += n * (keep - dist) * 12
+			end
+		end
 	end
-	local weld = shin:FindFirstChildOfClass("Weld")
-	weld.C0 = CFrame.new(0, -root.Size.Y / 2 - gap / 2, 0)
-	shin.CanCollide = air and not Movement.vaulting
 end
 
 -- Speed you would move at right now (studs/s, horizontal). Used for the gun's movement inaccuracy.
@@ -481,7 +486,7 @@ function Movement.drive(dt, maxSpeed)
 	local down = workspace:Raycast(root.Position, Vector3.new(0, -(legs + 2), 0), castParams(char))
 	local inAir = not down or (root.Position.Y - down.Position.Y) - legs > 0.2
 	Movement.airborne = inAir
-	updateShin(char, hum, root, inAir)
+	local feetY = root.Position.Y - legs
 	if Movement.vaulting then
 		local v = root.AssemblyLinearVelocity
 		vel = Vector3.new(v.X, 0, v.Z)
@@ -522,6 +527,8 @@ function Movement.drive(dt, maxSpeed)
 			vel = vel.Unit * MoveData.airMaxSpeed
 		end
 	end
+
+	keepOffTallLedges(char, hum, root, feetY, air)
 
 	local speed = vel.Magnitude
 	if speed < 0.05 then
