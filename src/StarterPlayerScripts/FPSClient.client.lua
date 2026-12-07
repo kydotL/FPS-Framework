@@ -11,7 +11,7 @@ local WeaponData = require(FPS:WaitForChild("WeaponData"))
 local GunBuilder = require(FPS:WaitForChild("GunBuilder"))
 local Ballistics = require(FPS:WaitForChild("Ballistics"))
 local Effects = require(FPS:WaitForChild("Effects"))
-local Spring = require(FPS:WaitForChild("SpringModule"))
+local ViewSpring = require(FPS:WaitForChild("ViewSpring"))
 local Movement = require(FPS:WaitForChild("Movement"))
 local MapData = require(FPS:WaitForChild("MapData"))
 local GunFeel = require(FPS:WaitForChild("GunFeel"))
@@ -56,10 +56,10 @@ local function stats()
 	return WeaponData.getStats(state.equipped, state.weapons[state.equipped].attachments)
 end
 
--- Springs from FPS-Framework's SpringModule (mass, force, damping, speed).
-local gunKick = Spring.new(nil, 5, 60, 5, 6) -- x pitch (deg), y yaw (deg), z push back (studs)
-local camKick = Spring.new(nil, 5, 50, 5, 5) -- camera pitch/yaw in degrees
-local sway = Spring.new(nil, 5, 40, 4, 4)
+-- Springs (ViewSpring: stiffness, damping). Gun kick grows during a spray, Evostrike-style.
+local gunKick = ViewSpring.Recoil.new(WeaponData.Feel) -- x pitch (deg), y yaw (deg), z push back (studs)
+local camKick = ViewSpring.new(250, 25) -- camera pitch/yaw in degrees
+local sway = ViewSpring.new(128, 16)
 local lastCamKick = Vector3.zero
 
 ---------------------------------------------------------------- GUI
@@ -438,7 +438,7 @@ local function fire()
 	local dirs = Ballistics.spread(origin, aimDir, seed, s.pellets, spreadDeg)
 	for _, d in dirs do
 		local res = Ballistics.cast(origin, d, {
-			speed = s.bulletSpeed,
+			speed = s.castSpeed,
 			gravityFactor = s.gravityFactor,
 			maxDistance = s.maxDistance,
 			penetration = s.penetration,
@@ -461,8 +461,8 @@ local function fire()
 	-- punch kicks the camera and gun on every shot.
 	state.camRecoilTarget = GunFeel.cameraOffset(s, Feel, state.bullet)
 	local side = (math.random() * 2 - 1) * s.recoilSide
-	camKick:shove(Vector3.new(s.recoilUp * 14, side * 14, 0) * (aiming and 0.8 or 1))
-	gunKick:shove(Vector3.new(s.recoilUp * 10, side * 6, math.min(s.recoilUp, 4) * 0.9))
+	camKick:impulse(Vector3.new(s.recoilUp * 70, side * 70, 0) * (aiming and 0.8 or 1))
+	gunKick:fire(s, state.bullet, side / math.max(s.recoilSide, 0.01))
 	if s.name == "Shotgun" or s.name == "Sniper" then
 		state.cycleT = 0
 	end
@@ -981,7 +981,7 @@ RunService:BindToRenderStep("FPSViewmodel", Enum.RenderPriority.Camera.Value + 1
 
 	-- Sway from mouse movement, bob from walking.
 	local md = UserInputService:GetMouseDelta()
-	sway:shove(Vector3.new(-md.X, md.Y, 0) * 0.02 * (1 - 0.7 * a))
+	sway:impulse(Vector3.new(-md.X, md.Y, 0) * 0.08 * (1 - 0.7 * a))
 	local sw = sway:update(dt)
 	if moving and hum.FloorMaterial ~= Enum.Material.Air then
 		state.bobT += dt * (hum.WalkSpeed / 16) * 9

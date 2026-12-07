@@ -42,7 +42,13 @@ instead; sprint stays because the game already uses it).
    the player on a 2.6-stud barrier. So during a jump, anything taller than take-off height +
    `jumpHeight` + `jumpClearance` pushes the player `ledgeKeepAway` studs back. "In the air" is a
    ground raycast, because the Humanoid reports "landed" near the top of a low jump.
-6. **Knife.** Light slash (left click or F tap) and heavy stab (right click with the knife out),
+6. **Hitscan and wallbang (2026-12-07, second pass).** Bullets are instant and straight, like
+   Evostrike (`Feel.hitscan`). Each wall averages the damage kept with the wall's material value
+   (`Feel.wallbangMaterials`, Evostrike's table); a part's `Bangable` attribute overrides it.
+7. **Viewmodel recoil.** Gun-model kicks grow by `viewKickGrowth` per bullet during a spray, up
+   to `viewKickMax`, and reset on the next burst (Evostrike's viewmodel springs). Our own
+   `ViewSpring` replaces FPS-Framework's SpringModule; the old FPS-Framework files are deleted.
+8. **Knife.** Light slash (left click or F tap) and heavy stab (right click with the knife out),
    each with its own damage, backstab damage, timing and server rate limit. Head hits x `headMult`.
 
 ## Tuning Knobs (all guesses, `WeaponData.Feel`, `WeaponData.Weapons`, `MoveData`)
@@ -53,7 +59,8 @@ instead; sprint stays because the game already uses it).
 | spreadScale | 0.6 | 0.4–1.0 | same |
 | adsAccuracyMult | 0.5 | 0.3–1 | the game has ADS; Evostrike doesn't |
 | counterStrafeSpeed | 7 | 3–9 | Evostrike's value |
-| wallbangMult | 0.65 | 0.4–0.9 | simple stand-in for Evostrike's per-material table |
+| wallbangMaterials | Evostrike's table | 0–1 each | LightMetal 0.7, HeavyMetal 0.4, LightWood 0.85, HeavyWood 0.5 |
+| viewKickGrowth / viewKickMax | 0.12 / 1.8 | 0–0.3 / 1–3 | guess |
 | jumpHeight | 1.6 | 1.2–2.5 | steps only; vaultMin is 1.2 |
 | runSpeed | 18.5 | 16–22 | Evostrike 21.5 minus a typical gun penalty |
 | airMaxSpeed | 24 | 20–36.5 | Evostrike 36.5 allows bunny hopping |

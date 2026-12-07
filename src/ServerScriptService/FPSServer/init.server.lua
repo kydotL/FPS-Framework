@@ -159,7 +159,7 @@ SetAttachment.OnServerInvoke = function(player, name, slot, attName)
 end
 
 -- Applies one bullet hit. Returns damage dealt to a character (or nil).
-local function applyHit(shooter, stats, hit, dir, walls)
+local function applyHit(shooter, stats, hit, dir, wallMult)
 	local inst = hit.instance
 	if hit.character then
 		local hum = hit.character:FindFirstChildOfClass("Humanoid")
@@ -172,7 +172,7 @@ local function applyHit(shooter, stats, hit, dir, walls)
 		end
 		local zone = GunFeel.zone(inst.Name)
 		local isHead = zone == "Head"
-		local dmg = GunFeel.damage(stats, WeaponData.Feel, hit.distance, zone, walls)
+		local dmg = GunFeel.damage(stats, WeaponData.Feel, hit.distance, zone, wallMult)
 		local push = dir.Unit * stats.knockback
 		hit.character:SetAttribute("LastHitImpulse", push)
 		hit.character:SetAttribute("LastHitPart", inst.Name == "Target" and "Torso" or inst.Name)
@@ -243,18 +243,18 @@ FireRemote.OnServerEvent:Connect(function(player, name, origin, lookDir, seed, a
 	local confirms = {}
 	for _, d in dirs do
 		local res = Ballistics.cast(origin, d, {
-			speed = stats.bulletSpeed,
+			speed = stats.castSpeed,
 			gravityFactor = stats.gravityFactor,
 			maxDistance = stats.maxDistance,
 			penetration = stats.penetration,
 			exclude = { char },
 		})
 		table.insert(endPoints, res.endPos)
-		local walls = 0
+		local wallMult = 1
 		for _, h in res.hits do
-			local dmg, isHead, killed, target = applyHit(player, stats, h, d, walls)
+			local dmg, isHead, killed, target = applyHit(player, stats, h, d, wallMult)
 			if not h.character then
-				walls += 1
+				wallMult = GunFeel.wallbang(wallMult, h.instance, WeaponData.Feel)
 			end
 			if dmg then
 				local c = confirms[target]

@@ -89,8 +89,9 @@ function GunFeel.spread(stats, feel, move, bullet, aiming)
 end
 
 -- Damage at a distance: full damage up to falloffStart, then minus falloffPerStud, never below falloffMin.
--- part: "Head", "Leg" or "Body". walls: how many surfaces the bullet went through first.
-function GunFeel.damage(stats, feel, distance, part, walls)
+-- part: "Head", "Leg" or "Body". wallMult: damage kept after the walls the bullet went through
+-- (1 = none; see GunFeel.wallbang).
+function GunFeel.damage(stats, feel, distance, part, wallMult)
 	local dmg = stats.damage
 	if distance > stats.falloffStart then
 		dmg = math.max(dmg - (distance - stats.falloffStart) * stats.falloffPerStud, stats.falloffMin)
@@ -100,10 +101,33 @@ function GunFeel.damage(stats, feel, distance, part, walls)
 	elseif part == "Leg" then
 		dmg *= stats.legMult or 1
 	end
-	if walls and walls > 0 then
-		dmg *= feel.wallbangMult ^ walls
+	if wallMult then
+		dmg *= wallMult
 	end
 	return math.floor(dmg + 0.5)
+end
+
+-- Evostrike's wallbang rule: each wall averages the damage kept so far with the wall material's
+-- value, so the first wall costs the most. A part can set its class with a "Bangable"
+-- attribute (LightMetal, HeavyMetal, LightWood, HeavyWood, Ignore); otherwise it's guessed from
+-- its Roblox material.
+local MATERIAL_CLASS = {
+	[Enum.Material.Metal] = "HeavyMetal", [Enum.Material.DiamondPlate] = "HeavyMetal",
+	[Enum.Material.CorrodedMetal] = "LightMetal", [Enum.Material.Foil] = "LightMetal",
+	[Enum.Material.Wood] = "LightWood", [Enum.Material.WoodPlanks] = "LightWood",
+	[Enum.Material.Fabric] = "Ignore", [Enum.Material.Glass] = "Ignore", [Enum.Material.Leather] = "Ignore",
+	[Enum.Material.Plastic] = "LightMetal", [Enum.Material.SmoothPlastic] = "LightMetal",
+}
+function GunFeel.wallClass(inst)
+	local tag = inst:GetAttribute("Bangable") or (inst.Parent and inst.Parent:GetAttribute("Bangable"))
+	if tag then
+		return tag
+	end
+	return MATERIAL_CLASS[inst.Material] or "HeavyWood" -- brick, concrete, sandstone and the rest
+end
+function GunFeel.wallbang(mult, inst, feel)
+	local v = feel.wallbangMaterials[GunFeel.wallClass(inst)] or feel.wallbangMaterials.HeavyWood
+	return (mult + v) / 2
 end
 
 -- Which damage zone a body part is.

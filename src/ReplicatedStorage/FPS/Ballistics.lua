@@ -1,7 +1,9 @@
--- Bullet flight shared by server (hit checks) and client (tracers).
--- Ported from the old Parabola module: the bullet follows a gravity arc, stepped as short raycasts.
--- Penetration follows the idea of FPS-Framework's missing penetrateCast: thin surfaces are
--- measured with a reverse ray and the bullet carries on if it has enough penetration left.
+-- Bullet casts shared by server (hit checks) and client (tracers).
+-- With WeaponData.Feel.hitscan on (the default, like Evostrike), stats.castSpeed is so high that
+-- one step covers the whole range: the shot is instant and straight. Turn hitscan off to get
+-- bullet travel time and drop back.
+-- Penetration: thin surfaces are measured with a reverse ray and the bullet carries on if it has
+-- enough penetration left; the damage kept per wall follows Evostrike's material table (GunFeel).
 local Ballistics = {}
 
 local STEP = 1 / 60

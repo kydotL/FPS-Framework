@@ -14,8 +14,12 @@ WeaponData.Feel = {
 	adsAccuracyMult = 0.5, -- aiming down sights halves the movement inaccuracy (Evostrike has no ADS)
 	counterStrafeSpeed = 7, -- slower than this counts as standing still (Evostrike uses 7)
 	runSpeed = 17, -- at or above this you get the gun's "run" inaccuracy
-	wallbangMult = 0.65, -- damage kept per wall a bullet goes through
+	-- Damage kept by wall material (Evostrike's table). Each wall averages with the damage kept so far.
+	wallbangMaterials = { LightMetal = 0.7, HeavyMetal = 0.4, LightWood = 0.85, HeavyWood = 0.5, Ignore = 1 },
+	hitscan = true, -- Evostrike bullets hit instantly in a straight line (no travel time or drop)
 	camRecoverSpeed = 5, -- how fast the camera drifts back after a spray (per second)
+	viewKickGrowth = 0.12, -- each bullet in a spray kicks the gun model 12% harder (Evostrike viewmodel springs)
+	viewKickMax = 1.8, -- ...up to 1.8x
 }
 
 -- Spray patterns are keyframes {bullet, side, up} in degrees of total offset from where the
@@ -188,6 +192,13 @@ function WeaponData.getStats(weaponName, attachments)
 		end
 	end
 	s.fireInterval = 60 / s.rpm
+	if WeaponData.Feel.hitscan then
+		-- one cast covers the whole range instantly, in a straight line
+		s.castSpeed = s.maxDistance * 61
+		s.gravityFactor = 0
+	else
+		s.castSpeed = s.bulletSpeed
+	end
 	return s
 end
 

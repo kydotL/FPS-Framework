@@ -17,7 +17,8 @@ return function()
 
 	local feel = {
 		recoilScale = 1, spreadScale = 1, adsAccuracyMult = 0.5,
-		counterStrafeSpeed = 7, runSpeed = 17, wallbangMult = 0.5,
+		counterStrafeSpeed = 7, runSpeed = 17,
+		wallbangMaterials = { LightMetal = 0.7, HeavyMetal = 0.4, LightWood = 0.85, HeavyWood = 0.5, Ignore = 1 },
 	}
 	local gun = {
 		name = "TestGun_" .. tostring(math.random(1, 1e9)),
@@ -58,12 +59,24 @@ return function()
 	check(near(GunFeel.spread(gun, feel, { speed = 0, airborne = false, stance = "Crouch" }, 2, false), 4.5), "crouched spray")
 
 	-- Damage
-	check(GunFeel.damage(gun, feel, 50, "Body", 0) == 30, "full damage before falloff")
-	check(GunFeel.damage(gun, feel, 150, "Body", 0) == 25, "falloff per stud")
-	check(GunFeel.damage(gun, feel, 1000, "Body", 0) == 20, "falloff floor")
-	check(GunFeel.damage(gun, feel, 50, "Head", 0) == 120, "headshot")
-	check(GunFeel.damage(gun, feel, 50, "Leg", 0) == 15, "leg shot")
-	check(GunFeel.damage(gun, feel, 50, "Body", 2) == 8, "two walls (30 * 0.25 = 7.5, rounds to 8)")
+	check(GunFeel.damage(gun, feel, 50, "Body", 1) == 30, "full damage before falloff")
+	check(GunFeel.damage(gun, feel, 150, "Body", 1) == 25, "falloff per stud")
+	check(GunFeel.damage(gun, feel, 1000, "Body", 1) == 20, "falloff floor")
+	check(GunFeel.damage(gun, feel, 50, "Head", 1) == 120, "headshot")
+	check(GunFeel.damage(gun, feel, 50, "Leg", 1) == 15, "leg shot")
+	check(GunFeel.damage(gun, feel, 50, "Body", 0.25) == 8, "wall multiplier (30 * 0.25 = 7.5, rounds to 8)")
+
+	-- Wallbang: Evostrike averages each wall's material value with the damage kept so far
+	local wood = Instance.new("Part")
+	wood.Material = Enum.Material.WoodPlanks
+	local metal = Instance.new("Part")
+	metal.Material = Enum.Material.Metal
+	check(near(GunFeel.wallbang(1, wood, feel), 0.925), "one wood wall")
+	check(near(GunFeel.wallbang(GunFeel.wallbang(1, metal, feel), metal, feel), 0.55), "two metal walls")
+	metal:SetAttribute("Bangable", "Ignore")
+	check(near(GunFeel.wallbang(1, metal, feel), 1), "Bangable attribute overrides the material")
+	wood:Destroy()
+	metal:Destroy()
 	check(GunFeel.zone("LeftUpperLeg") == "Leg" and GunFeel.zone("Head") == "Head" and GunFeel.zone("UpperTorso") == "Body", "zones")
 
 	-- Direction offsets: up is up, positive side is to the right
