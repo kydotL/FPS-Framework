@@ -131,8 +131,14 @@ function GunFeel.moveInfo(char)
 		return { speed = 0, airborne = false, stance = "Stand" }
 	end
 	local v = root.AssemblyLinearVelocity
-	local st = hum:GetState()
-	local airborne = st == Enum.HumanoidStateType.Freefall or st == Enum.HumanoidStateType.Jumping or math.abs(v.Y) > 6
+	-- Feet more than a little above the ground. (The Humanoid's own state says "landed" near the
+	-- top of a low jump, so a raycast is used instead.)
+	local legs = hum.HipHeight + root.Size.Y / 2
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { char }
+	local down = workspace:Raycast(root.Position, Vector3.new(0, -(legs + 2), 0), params)
+	local airborne = not down or (root.Position.Y - down.Position.Y) - legs > 0.2
 	return {
 		speed = Vector3.new(v.X, 0, v.Z).Magnitude,
 		airborne = airborne,

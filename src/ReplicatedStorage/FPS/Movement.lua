@@ -471,7 +471,12 @@ function Movement.drive(dt, maxSpeed)
 		vel = Vector3.zero
 		return
 	end
-	local inAir = hum.FloorMaterial == Enum.Material.Air
+	-- In the air = feet more than a little above the ground. (FloorMaterial and the Humanoid's
+	-- state both report "on the ground" during most of a low jump, so ask a raycast instead.)
+	local legs = hum.HipHeight + root.Size.Y / 2
+	local down = workspace:Raycast(root.Position, Vector3.new(0, -(legs + 2), 0), castParams(char))
+	local inAir = not down or (root.Position.Y - down.Position.Y) - legs > 0.2
+	Movement.airborne = inAir
 	updateShin(char, hum, root, inAir)
 	if Movement.vaulting then
 		local v = root.AssemblyLinearVelocity
@@ -486,7 +491,7 @@ function Movement.drive(dt, maxSpeed)
 		vel = actual
 	end
 
-	local air = hum.FloorMaterial == Enum.Material.Air
+	local air = inAir
 	local now = os.clock()
 	if wasAir and not air then
 		landedAt = now
