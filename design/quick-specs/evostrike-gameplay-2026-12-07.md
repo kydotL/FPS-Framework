@@ -37,7 +37,11 @@ instead; sprint stays because the game already uses it).
    decide horizontal velocity; the Humanoid still handles collisions, steps, jumps and vaults.
    Air control is mild and capped (`airMaxSpeed`), so bunny hopping can't build speed. Landing
    slows you briefly. Top speed = `runSpeed` + the gun's `moveSpeed` (+ sprint, x ADS, x stance).
-5. **Jump.** `JumpHeight = jumpHeight` (1.6 studs, Roblox default 7.2).
+5. **Jump.** `JumpHeight = jumpHeight` (1.6 studs, Roblox default 7.2). Found in play-testing: the
+   Humanoid's floor sensor reaches past its body, so at the top of even a 1.6-stud jump it stood
+   the player on a 2.6-stud barrier. So during a jump, anything taller than take-off height +
+   `jumpHeight` + `jumpClearance` pushes the player `ledgeKeepAway` studs back. "In the air" is a
+   ground raycast, because the Humanoid reports "landed" near the top of a low jump.
 6. **Knife.** Light slash (left click or F tap) and heavy stab (right click with the knife out),
    each with its own damage, backstab damage, timing and server rate limit. Head hits x `headMult`.
 
@@ -55,8 +59,15 @@ instead; sprint stays because the game already uses it).
 | airMaxSpeed | 24 | 20–36.5 | Evostrike 36.5 allows bunny hopping |
 | AR headMult | 4 | 3–5 | one-tap headshots, like Evostrike's AK |
 
-## Acceptance Criteria
+## Acceptance Criteria (play-tested 2026-12-07, place version 19)
 
+- [x] Unit tests: 25/25 pass in Studio.
+- [x] Movement: 0 to 17.3 studs/s in ~0.15 s, stops in ~0.2 s; jump rises 1.7 studs.
+- [x] Seven jumps into the range's 2.6-stud barrier: never got over. Space at it still vaults.
+- [x] Jump onto a 1.3-stud box works; walking up 0.8-stud stairs works without jumping.
+- [x] Crosshair gap: 35 px standing, 128 px walking, 117 px in the air.
+- [x] Server: rifle headshot one-taps a dummy; knife heavy front 55, light backstab 80, heavy backstab kills.
+- [x] Sniper still breaks the .50 cal wall; the rifle doesn't.
 - [ ] Holding fire with the AR climbs up, then swings left and right; a pause of 0.45 s resets it.
 - [ ] Shooting while walking misses a lot; stopping or counter-strafing makes the first shot accurate.
 - [ ] Jumping can't get on top of the range's cover walls; Space at them still vaults.
