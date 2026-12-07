@@ -34,7 +34,7 @@ WeaponData.Weapons = {
 	},
 	Deagle = {
 		display = "Desert Eagle",
-		damage = 55, headMult = 1.8, pellets = 1,
+		damage = 55, headMult = 2.0, pellets = 1,
 		rpm = 200, auto = false, magSize = 7, reloadTime = 1.8,
 		bulletSpeed = 1400, gravityFactor = 0.2, maxDistance = 700,
 		hipSpread = 2.0, adsSpread = 0.5, recoilUp = 4.0, recoilSide = 1.0,
