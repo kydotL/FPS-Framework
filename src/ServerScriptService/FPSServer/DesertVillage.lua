@@ -78,6 +78,26 @@ local SOLID = {
 
 local KIT = nil
 
+-- Colour and material for each kit mesh (the GLB import comes in plain grey).
+local LOOK = {
+	["ArchDoor.Trim"] = { C.trim, M.Limestone }, ["ArchWindow.Trim"] = { C.trim, M.Limestone },
+	["ArchWindow.Sill"] = { C.trim, M.Limestone }, ["Lattice.Wood"] = { C.woodDark, M.Wood },
+	["Dome.Shell"] = { C.trim, M.Plaster }, ["Dome.Drum"] = { C.walls[4], M.Plaster },
+	["Dome.Finial"] = { Color3.fromRGB(214, 172, 70), M.Metal },
+	["Crate.Box"] = { Color3.fromRGB(160, 116, 70), M.WoodPlanks }, ["Crate.Frame"] = { Color3.fromRGB(104, 72, 42), M.Wood },
+	["Barrel.Body"] = { Color3.fromRGB(122, 82, 48), M.WoodPlanks }, ["Barrel.Bands"] = { Color3.fromRGB(60, 58, 56), M.Metal },
+	["Pot.Body"] = { Color3.fromRGB(178, 104, 62), M.Plaster },
+	["Palm.Trunk"] = { Color3.fromRGB(116, 88, 60), M.Wood }, ["Palm.Fronds"] = { Color3.fromRGB(86, 116, 48), M.Grass },
+	["Awning.StripeA"] = { Color3.fromRGB(150, 40, 34), M.Fabric }, ["Awning.StripeB"] = { Color3.fromRGB(228, 214, 184), M.Fabric },
+	["Awning.Poles"] = { C.woodDark, M.Wood },
+	["Tent.Canvas"] = { Color3.fromRGB(204, 184, 146), M.Fabric }, ["Tent.Poles"] = { C.woodDark, M.Wood },
+	["Tent.Rug"] = { Color3.fromRGB(128, 44, 40), M.Fabric },
+	["Cart.Bed"] = { Color3.fromRGB(140, 100, 62), M.WoodPlanks }, ["Cart.Wheels"] = { C.woodDark, M.Wood },
+	["Boat.Hull"] = { Color3.fromRGB(120, 92, 62), M.WoodPlanks }, ["Boat.Thwarts"] = { C.woodDark, M.Wood },
+	["Well.Ring"] = { C.trim, M.Limestone }, ["Well.Frame"] = { C.woodDark, M.Wood },
+	["Well.Bucket"] = { Color3.fromRGB(70, 68, 64), M.Metal },
+}
+
 -- Places kit piece `name` with its origin at cf. scale is a number or Vector3.
 -- recolor maps a sub-mesh name to { color, material }.
 local function kit(name, cf, scale, recolor)
@@ -96,6 +116,11 @@ local function kit(name, cf, scale, recolor)
 			c.CanCollide = solid or false
 			c.CanQuery = solid or false
 			c.CanTouch = false
+			local look = LOOK[name .. "." .. mp.Name]
+			if look then
+				c.Color = look[1]
+				c.Material = look[2]
+			end
 			local rc = recolor and recolor[mp.Name]
 			if rc then
 				c.Color = rc[1]
