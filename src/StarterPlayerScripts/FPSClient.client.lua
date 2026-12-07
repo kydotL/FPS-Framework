@@ -262,7 +262,7 @@ local knife = {
 	parts = {},
 }
 knife.model.Root.Anchored = true
-knife.model:ScaleTo(VIEWMODEL_SCALE)
+knife.model:ScaleTo(0.85) -- a little bigger than the guns so the blade reads on screen
 for _, p in knife.model:GetDescendants() do
 	if p:IsA("BasePart") then
 		table.insert(knife.parts, p)
@@ -741,28 +741,26 @@ local function updateKnife(dt)
 	knife.alpha = math.clamp(knife.alpha + (knife.mode ~= "gun" and 1 or -1) * dt / 0.12, 0, 1)
 end
 
--- Slash pose relative to the camera. Keyframes: wind up out to one side, cut across, recover.
-local KNIFE_HOLD = CFrame.new(0.55, -0.55, -1.05) * CFrame.Angles(math.rad(12), math.rad(8), math.rad(-15))
+-- Slash poses in camera space (tuned by eye in Studio). A forehand cuts from the right side of
+-- the screen down to the lower left; the next slash is a backhand that cuts back the other way.
+local KNIFE_HOLD = CFrame.new(0.6, -0.6, -1.6) * CFrame.Angles(math.rad(40), math.rad(25), math.rad(-55))
+local KNIFE_RIGHT = CFrame.new(1.0, 0.05, -1.4) * CFrame.Angles(math.rad(35), math.rad(-5), math.rad(-95))
+local KNIFE_LEFT = CFrame.new(-0.35, -0.55, -1.5) * CFrame.Angles(math.rad(-5), math.rad(70), math.rad(-80))
 local function knifePose()
 	local t = knife.swingT
-	local side = knife.swingSide
-	local wind, cut, rec
-	if t < 0.25 then
-		wind, cut, rec = ease(t / 0.25), 0, 0
-	elseif t < 0.55 then
-		wind, cut, rec = 1, ease((t - 0.25) / 0.3), 0
-	else
-		wind, cut, rec = 1, 1, ease((t - 0.55) / 0.45)
+	if t >= 1 then
+		return KNIFE_HOLD
 	end
-	local active = (t < 1) and 1 or 0
-	-- Wind up: out to the side and up, blade turned edge-first.
-	local up = CFrame.new(0.35 * side, 0.35, 0.15) * CFrame.Angles(math.rad(10), math.rad(35) * side, math.rad(-70) * side)
-	-- Cut: across the screen and down, ending on the other side.
-	local down = CFrame.new(-0.75 * side, -0.25, -0.35) * CFrame.Angles(math.rad(-15), math.rad(-45) * side, math.rad(-80) * side)
-	local pose = CFrame.new():Lerp(up, wind * active)
-	pose = pose:Lerp(down, cut * active)
-	pose = pose:Lerp(CFrame.new(), rec * active)
-	return KNIFE_HOLD * pose
+	local from, to = KNIFE_RIGHT, KNIFE_LEFT
+	if knife.swingSide < 0 then
+		from, to = KNIFE_LEFT, KNIFE_RIGHT
+	end
+	if t < 0.25 then
+		return KNIFE_HOLD:Lerp(from, ease(t / 0.25))
+	elseif t < 0.55 then
+		return from:Lerp(to, ease((t - 0.25) / 0.3))
+	end
+	return to:Lerp(KNIFE_HOLD, ease((t - 0.55) / 0.45))
 end
 
 ---------------------------------------------------------------- Input
