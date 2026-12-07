@@ -19,7 +19,7 @@ local camera = workspace.CurrentCamera
 
 local BASE_FOV = 70
 local VIEWMODEL_SCALE = 0.6 -- guns are built at world size; shrink them for first person
-local INSPECT_CF = CFrame.new(0.2, -0.35, -2.4) * CFrame.Angles(math.rad(8), math.rad(65), math.rad(10))
+local INSPECT_CF = CFrame.new(1.0, -0.3, -2.6) * CFrame.Angles(math.rad(8), math.rad(65), math.rad(10))
 
 local state = {
 	equipped = nil,
@@ -428,10 +428,11 @@ end
 ---------------------------------------------------------------- Attachment menu
 menu = {}
 do
-	local panel = frame({ Name = "AttachmentMenu", Size = UDim2.fromOffset(470, 440), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 30, 0.5, 0), BackgroundColor3 = Color3.fromRGB(18, 18, 24), BackgroundTransparency = 0.08, Visible = false }, gui)
+	local panel = frame({ Name = "AttachmentMenu", Size = UDim2.fromOffset(540, 440), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 30, 0.5, 0), BackgroundColor3 = Color3.fromRGB(18, 18, 24), BackgroundTransparency = 0.08, Visible = false }, gui)
 	corner(panel, 12)
 	local title = label({ Size = UDim2.new(1, -30, 0, 34), Position = UDim2.fromOffset(16, 10), TextXAlignment = Enum.TextXAlignment.Left, TextSize = 24, Font = Enum.Font.GothamBlack }, panel)
 	local closeBtn = Instance.new("TextButton")
+	closeBtn.Name = "Close"
 	closeBtn.Size = UDim2.fromOffset(90, 28)
 	closeBtn.AnchorPoint = Vector2.new(1, 0)
 	closeBtn.Position = UDim2.new(1, -12, 0, 12)
@@ -443,7 +444,7 @@ do
 	closeBtn.Modal = true -- frees the mouse while the menu is open
 	closeBtn.Parent = panel
 	corner(closeBtn, 6)
-	local rows = frame({ Size = UDim2.new(1, -32, 0, 270), Position = UDim2.fromOffset(16, 52), BackgroundTransparency = 1 }, panel)
+	local rows = frame({ Name = "Rows", Size = UDim2.new(1, -32, 0, 270), Position = UDim2.fromOffset(16, 52), BackgroundTransparency = 1 }, panel)
 	local list = Instance.new("UIListLayout")
 	list.Padding = UDim.new(0, 8)
 	list.SortOrder = Enum.SortOrder.LayoutOrder
@@ -483,9 +484,9 @@ do
 			if #options == 0 then
 				continue
 			end
-			local row = frame({ Size = UDim2.new(1, 0, 0, 58), BackgroundTransparency = 1, LayoutOrder = order }, rows)
+			local row = frame({ Name = slot, Size = UDim2.new(1, 0, 0, 58), BackgroundTransparency = 1, LayoutOrder = order }, rows)
 			label({ Size = UDim2.new(1, 0, 0, 18), TextXAlignment = Enum.TextXAlignment.Left, TextSize = 14, Text = WeaponData.SlotNames[slot]:upper(), TextColor3 = Color3.fromRGB(255, 170, 70) }, row)
-			local btnRow = frame({ Size = UDim2.new(1, 0, 0, 34), Position = UDim2.fromOffset(0, 22), BackgroundTransparency = 1 }, row)
+			local btnRow = frame({ Name = "Buttons", Size = UDim2.new(1, 0, 0, 34), Position = UDim2.fromOffset(0, 22), BackgroundTransparency = 1 }, row)
 			local h = Instance.new("UIListLayout")
 			h.FillDirection = Enum.FillDirection.Horizontal
 			h.Padding = UDim.new(0, 6)
@@ -505,6 +506,7 @@ do
 				b.TextColor3 = selected and Color3.fromRGB(20, 20, 20) or Color3.new(1, 1, 1)
 				b.BackgroundColor3 = selected and Color3.fromRGB(255, 160, 40) or Color3.fromRGB(48, 48, 58)
 				b.AutoButtonColor = true
+				b.Name = slot .. "_" .. (choice or "None")
 				b.Parent = btnRow
 				corner(b, 6)
 				b.Activated:Connect(function()
