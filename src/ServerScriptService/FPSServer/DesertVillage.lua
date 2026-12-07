@@ -810,10 +810,10 @@ local function buildCentre()
 	wall(-5, -52.75, 5, -52.75, 0, 23, { { off = 5, w = 6, sill = 0, top = 9, kind = "door" } }, core)
 	wall(-4.25, -80.5, -4.25, -53.5, 0, 23, { { off = 2.5, w = 4.5, sill = 12, top = 21, kind = "door" } }, core)
 	wall(4.25, -80.5, 4.25, -53.5, 0, 23, { { off = 2.5, w = 4.5, sill = 12, top = 21, kind = "door" } }, core)
-	stairs(-2, 0, -56, "-Z", 19.2, 12, 3.5, M.Sandstone, C.stone)
+	stairs(-2, 0, -56, "-Z", 19.2, 12, 3, M.Sandstone, C.stone)
 	box(-3.5, 11, -80.5, 3.5, 12, -75.2, M.Sandstone, C.stone) -- landing at 12
-	stairs(2, 12, -75.2, "+Z", 19.2, 12, 3.5, M.Sandstone, C.stone, 0)
-	box(-0.5, 0, -75.2, 0.5, 14, -56, M.Plaster, C.walls[2]) -- spine wall between the flights
+	stairs(2, 12, -75.2, "+Z", 19.2, 12, 3, M.Sandstone, C.stone, 0)
+	box(-0.5, 0, -75.1, 0.5, 14, -56.1, M.Plaster, C.walls[2]) -- spine wall between the flights
 	-- hatch rails on the roof
 	box(-3.5, 24, -66.2, 3.5, 27, -65.9, M.Wood, C.woodDark)
 	box(-3.6, 24, -66, -3.3, 27, -56, M.Wood, C.woodDark)
