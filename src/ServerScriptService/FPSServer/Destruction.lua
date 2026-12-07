@@ -130,7 +130,7 @@ function Destruction.buildLowWall(cf, parent, style)
 	local model = Instance.new("Model")
 	model.Name = "LowWall"
 	newPart({ Name = "Barrier", Size = Vector3.new(12, 2.6, 1.6), CFrame = cf * CFrame.new(0, 1.3, 0), Color = style.color or Color3.fromRGB(170, 168, 160), Material = style.material or Enum.Material.Concrete }, model)
-	newPart({ Name = "BarrierFoot", Size = Vector3.new(12, 0.6, 2.4), CFrame = cf * CFrame.new(0, 0.3, 0), Color = style.footColor or Color3.fromRGB(160, 158, 150), Material = style.material or Enum.Material.Concrete }, model)
+	newPart({ Name = "BarrierFoot", Size = Vector3.new(12.3, 0.6, 2.4), CFrame = cf * CFrame.new(0, 0.3, 0), Color = style.footColor or Color3.fromRGB(160, 158, 150), Material = style.material or Enum.Material.Concrete }, model)
 	for i = 0, 5 do
 		local bag = newPart({
 			Name = "Sandbag",
