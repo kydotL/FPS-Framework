@@ -678,7 +678,7 @@ local HOUSES = {
 		stairs = { { x0 = -44, z0 = -44.5, x1 = -36, z1 = -31.5, dir = "-Z", side = "low", y = 0 } } },
 	T = { x0 = -70, z0 = -9, x1 = -56, z1 = 9, roof = "terrace", color = C.walls[2], color2 = C.walls[5],
 		openings = { feat("W", 9, "broken"), door("E", 4) },
-		stairs = { { x0 = -68.5, z0 = -6.5, x1 = -60.5, z1 = 6.5, dir = "-Z", side = "high", y = 0 } } },
+		stairs = { { x0 = -68.5, z0 = -5.5, x1 = -60.5, z1 = 5.5, dir = "-Z", side = "high", y = 0 } } },
 	C3 = { x0 = -96, z0 = 16, x1 = -76, z1 = 40, roof = "flat", color = C.walls[3], color2 = C.walls[1],
 		openings = { feat("N", 10, "breakable"), door("E", 6), door("S", 10), win("W", 12, 0, true) } },
 	C4 = { x0 = -56, z0 = 16, x1 = -34, z1 = 40, roof = "terrace", color = C.walls[1], color2 = C.walls[4],
@@ -960,7 +960,7 @@ local function buildProps(s)
 	kit("Boat", CFrame.new(X(-30), 0, 46) * CFrame.Angles(math.pi, 0, 0) * CFrame.new(0, -3.4, 0), 0.6)
 	-- Canal floor: a wrecked felucca and crates
 	kit("Boat", CFrame.new(X(-58), -9, 73) * CFrame.Angles(0, math.rad(s < 0 and 8 or 188), math.rad(10)))
-	crateStack(X(-92), 71, -9, 2, 90)
+	crateStack(X(-88), 75.6, -9, 1, 0)
 	crateStack(X(-20), 62, -9, 1, 30)
 	-- Shrine garden
 	palm(X(-24), 84, 0, 300)
