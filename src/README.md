@@ -24,6 +24,14 @@ The server builds the range and the dummies on start if they aren't in the place
 - `Ballistics.lua`: bullet drop and wall penetration, shared by client and server.
 - `FPSServer`: hit checks and damage happen here. The client never sends a damage number.
 
+## Desert Village map (M menu, 3v3 TDM)
+- Layout and design notes: `docs/maps/desert-village.md`. Playtest report: `docs/maps/desert-village-qa.md`.
+- `FPSServer/DesertVillage.lua` builds the whole map from code (houses, canal, bridge, stairs, props) and
+  returns its breakable, .50 cal, broken and low walls. Detail meshes come from the Blender kit
+  "Desert_Kit" (Model asset 89279231299567), kept in `ServerStorage.FPSMapKit.Desert` in the place.
+- `FPSServer/TDM.lua` runs team deathmatch (first to 30 kills or 8 minutes; guesses). Team balancing and
+  the win check are ported from kydotL/muster (`TeamBalance.lua`, `WinConditions.lua`). `TDMHud.client.lua` draws the score.
+
 ## Ideas borrowed from the C++ repos
 - **JoltPhysics:** impulse-at-point knockback, swing-twist limited ragdoll joints, spring hold for standing dummies.
 - **Effekseer:** effects are node lists (light, petals, core, particle bursts, bullet holes) with lifetimes.

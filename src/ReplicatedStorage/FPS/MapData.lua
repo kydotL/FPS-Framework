@@ -50,7 +50,7 @@ MapData.Maps = {
 		featureStyle = {
 			Breakable = { colors = { Color3.fromRGB(184, 136, 92), Color3.fromRGB(168, 122, 82) }, material = Enum.Material.Brick },
 			Heavy = { colors = { Color3.fromRGB(150, 138, 120), Color3.fromRGB(138, 126, 110) }, material = Enum.Material.Concrete },
-			Broken = { colors = { Color3.fromRGB(222, 200, 160), Color3.fromRGB(206, 182, 142) }, material = Enum.Material.Plaster },
+			Broken = { colors = { Color3.fromRGB(222, 200, 160), Color3.fromRGB(214, 192, 152) }, material = Enum.Material.Plaster },
 			Low = { color = Color3.fromRGB(200, 168, 124), footColor = Color3.fromRGB(170, 138, 100), material = Enum.Material.Sandstone },
 		},
 	},
