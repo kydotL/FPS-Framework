@@ -356,7 +356,134 @@ function Movement.update(dt)
 	return CFrame.Angles(0, 0, -math.rad(MoveData.leanRoll) * Movement.leanAlpha)
 end
 
-player.CharacterAdded:Connect(function()
+---------------------------------------------------------------- Source-style movement (from Evostrike)
+-- Evostrike drives its own collider. Here the Humanoid stays in charge of collisions, steps,
+-- jumping and vaulting; this only decides the horizontal velocity each frame with Source's
+-- friction and acceleration rules, then asks the Humanoid to walk at exactly that velocity.
+local controls = nil
+task.spawn(function()
+	local ok, pm = pcall(function()
+		return require(player:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule"))
+	end)
+	if ok and pm then
+		controls = pm:GetControls()
+	end
+end)
+
+local vel = Vector3.zero
+local wasAir = false
+local landedAt = -math.huge
+
+local function wishDirection(hum)
+	local mv = controls and controls:GetMoveVector() or Vector3.zero
+	if mv.Magnitude < 0.05 then
+		return Vector3.zero, 0
+	end
+	local look = workspace.CurrentCamera.CFrame.LookVector
+	local fwd = Vector3.new(look.X, 0, look.Z)
+	if fwd.Magnitude < 0.01 then
+		return Vector3.zero, 0
+	end
+	fwd = fwd.Unit
+	local right = fwd:Cross(Vector3.yAxis)
+	local dir = right * mv.X - fwd * mv.Z
+	local amount = math.min(dir.Magnitude, 1)
+	return dir.Unit, amount
+end
+
+local function accelerate(wishDir, wishSpeed, accel, dt)
+	local current = vel:Dot(wishDir)
+	local add = wishSpeed - current
+	if add <= 0 then
+		return
+	end
+	vel += wishDir * math.min(accel * dt * wishSpeed, add)
+end
+
+local function friction(dt, mult)
+	local speed = vel.Magnitude
+	if speed < 0.05 then
+		vel = Vector3.zero
+		return
+	end
+	local control = math.max(speed, MoveData.stopSpeed)
+	local newSpeed = math.max(speed - control * MoveData.friction * dt * mult, 0)
+	vel *= newSpeed / speed
+end
+
+-- Speed you would move at right now (studs/s, horizontal). Used for the gun's movement inaccuracy.
+function Movement.speed()
+	return vel.Magnitude
+end
+
+-- Called every frame from the FPS client with the top speed allowed right now
+-- (gun weight, sprint, aiming and stance already applied).
+function Movement.drive(dt, maxSpeed)
+	local char, hum, root = character()
+	if not char then
+		vel = Vector3.zero
+		return
+	end
+	if Movement.vaulting then
+		local v = root.AssemblyLinearVelocity
+		vel = Vector3.new(v.X, 0, v.Z)
+		return
+	end
+	dt = math.min(dt, 1 / 20)
+	-- If something stopped us (a wall, a vault ending), take the real velocity.
+	local actual = root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
+	if (vel - actual).Magnitude > 4 then
+		vel = actual
+	end
+
+	local air = hum.FloorMaterial == Enum.Material.Air
+	local now = os.clock()
+	if wasAir and not air then
+		landedAt = now
+	end
+	wasAir = air
+	if now - landedAt < MoveData.landSlowTime then
+		maxSpeed *= MoveData.landSpeedMult
+	end
+
+	local wishDir, amount = wishDirection(hum)
+	if not air then
+		friction(dt, 1)
+		if amount > 0 then
+			accelerate(wishDir, maxSpeed * amount, MoveData.groundAccelerate, dt)
+		end
+		if vel.Magnitude > maxSpeed then
+			vel = vel.Unit * maxSpeed
+		end
+	else
+		if amount > 0 then
+			accelerate(wishDir, math.min(maxSpeed, MoveData.airWishSpeed) * amount, MoveData.airAccelerate, dt)
+		end
+		if vel.Magnitude > MoveData.airMaxSpeed then
+			vel = vel.Unit * MoveData.airMaxSpeed
+		end
+	end
+
+	local speed = vel.Magnitude
+	if speed < 0.05 then
+		hum.WalkSpeed = 0
+		hum:Move(Vector3.zero, false)
+	else
+		hum.WalkSpeed = speed
+		hum:Move(vel / speed, false)
+	end
+end
+
+player.CharacterAdded:Connect(function(char)
+	vel = Vector3.zero
+	wasAir = false
+	task.spawn(function()
+		local hum = char:WaitForChild("Humanoid", 10)
+		if hum then
+			hum.UseJumpPower = false
+			hum.JumpHeight = MoveData.jumpHeight
+		end
+	end)
 	Movement.stance = "Stand"
 	Movement.leanAlpha = 0
 	Movement.vaulting = false
