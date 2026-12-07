@@ -39,20 +39,40 @@ local function setupCollisions()
 	PhysicsService:CollisionGroupSetCollidable(BODY_GROUP, BODY_GROUP, false)
 end
 
+-- Joints by name. Classic rigs use Motor6D (pose through C0); newer avatars use
+-- AnimationConstraint (pose through its parent-side attachment, Attachment0).
 local function joints(char)
 	local list = {}
-	for _, m in char:GetDescendants() do
-		if m:IsA("Motor6D") then
-			list[m.Name] = m
-			if m:GetAttribute("BaseC0") == nil then
-				m:SetAttribute("BaseC0", m.C0)
+	for _, j in char:GetDescendants() do
+		if j:IsA("Motor6D") then
+			if j:GetAttribute("BaseC0") == nil then
+				j:SetAttribute("BaseC0", j.C0)
 			end
+			list[j.Name] = j
+		elseif j:IsA("AnimationConstraint") and j.Attachment0 then
+			local a = j.Attachment0
+			if a:GetAttribute("BaseCF") == nil then
+				a:SetAttribute("BaseCF", a.CFrame)
+			end
+			list[j.Name] = j
 		end
 	end
 	return list
 end
 
-local function apply(char)
+local TWEEN = TweenInfo.new(0.18, Enum.EasingStyle.Quad)
+
+local function setPose(j, offset)
+	if j:IsA("Motor6D") then
+		TweenService:Create(j, TWEEN, { C0 = j:GetAttribute("BaseC0") * offset }):Play()
+	else
+		local a = j.Attachment0
+		TweenService:Create(a, TWEEN, { CFrame = a:GetAttribute("BaseCF") * offset }):Play()
+	end
+end
+
+-- Poses a character (players, or a test rig) for a stance and lean.
+function Stance.apply(char)
 	local hum = char:FindFirstChildOfClass("Humanoid")
 	if not hum or hum.RigType ~= Enum.HumanoidRigType.R15 then
 		return -- R6 rigs only get the camera part of crouch, prone and lean
@@ -60,15 +80,15 @@ local function apply(char)
 	local stance = char:GetAttribute("Stance") or "Stand"
 	local lean = char:GetAttribute("Lean") or 0
 	local pose = POSES[stance] or POSES.Stand
-	for name, m in joints(char) do
-		local base = m:GetAttribute("BaseC0")
-		local goal = base * (pose[name] or CFrame.identity)
+	for name, j in joints(char) do
+		local offset = pose[name] or CFrame.identity
 		if name == "Waist" then
-			goal = goal * CFrame.Angles(0, 0, -LEAN_WAIST * lean)
+			offset = offset * CFrame.Angles(0, 0, -LEAN_WAIST * lean)
 		end
-		TweenService:Create(m, TweenInfo.new(0.18, Enum.EasingStyle.Quad), { C0 = goal }):Play()
+		setPose(j, offset)
 	end
 end
+local apply = Stance.apply
 
 function Stance.init(remote)
 	setupCollisions()
