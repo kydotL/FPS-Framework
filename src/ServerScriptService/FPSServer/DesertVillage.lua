@@ -432,7 +432,13 @@ end
 -- Two flights and a landing in an 8 x 13 footprint (the doc's STW module).
 -- s = { x0, z0, x1, z1, dir = first flight's rising direction, side = "low"/"high" (which half
 -- holds the first flight, across dir), y = bottom, rise = total }.
-local function switchback(s, color)
+local function switchback(spec, color)
+	-- Built 0.05 inside its footprint so no step face lines up with a wall or floor edge.
+	local s = table.clone(spec)
+	s.x0 += 0.05
+	s.z0 += 0.05
+	s.x1 -= 0.05
+	s.z1 -= 0.05
 	local rise = s.rise or STORY
 	local f = DIRS[s.dir]
 	local alongZ = f.Z ~= 0
@@ -471,20 +477,20 @@ local function switchback(s, color)
 	local dx0, dz0 = at(0, fw)
 	local dx1, dz1 = at(run, fw + 1)
 	box(math.min(dx0, dx1), s.y, math.min(dz0, dz1), math.max(dx0, dx1), s.y + rise * 0.5 + 1, math.max(dz0, dz1), M.Plaster, C.walls[2])
-	return { s.x0, s.z0, s.x1, s.z1 }, function(yTop)
+	return { spec.x0, spec.z0, spec.x1, spec.z1 }, function(yTop)
 		-- rails around the stair hole at the floor above, leaving flight 2's top open
 		local ax, az = at(0, 0)
 		local bx, bz = at(0, fw + 0.5)
-		box(math.min(ax, bx) - 0.15, yTop, math.min(az, bz) - 0.15, math.max(ax, bx) + 0.15, yTop + 3, math.max(az, bz) + 0.15, M.Wood, C.woodDark, nil)
+		box(math.min(ax, bx) - 0.15, yTop, math.min(az, bz) - 0.15, math.max(ax, bx) + 0.15, yTop + 2.9, math.max(az, bz) + 0.15, M.Wood, C.woodDark, nil)
 		local cx, cz = at(len, 0)
 		local ex, ez = at(len, wid)
-		box(math.min(cx, ex) - 0.15, yTop, math.min(cz, ez) - 0.15, math.max(cx, ex) + 0.15, yTop + 3, math.max(cz, ez) + 0.15, M.Wood, C.woodDark, nil)
+		box(math.min(cx, ex) - 0.15, yTop, math.min(cz, ez) - 0.15, math.max(cx, ex) + 0.15, yTop + 2.9, math.max(cz, ez) + 0.15, M.Wood, C.woodDark, nil)
 		local gx, gz = at(0, 0)
 		local hx, hz = at(len, 0)
-		box(math.min(gx, hx) - 0.15, yTop, math.min(gz, hz) - 0.15, math.max(gx, hx) + 0.15, yTop + 3, math.max(gz, hz) + 0.15, M.Wood, C.woodDark, nil)
+		box(math.min(gx, hx) - 0.15, yTop, math.min(gz, hz) - 0.15, math.max(gx, hx) + 0.15, yTop + 2.9, math.max(gz, hz) + 0.15, M.Wood, C.woodDark, nil)
 		local ix, iz = at(0, wid)
 		local jx, jz = at(len, wid)
-		box(math.min(ix, jx) - 0.15, yTop, math.min(iz, jz) - 0.15, math.max(ix, jx) + 0.15, yTop + 3, math.max(iz, jz) + 0.15, M.Wood, C.woodDark, nil)
+		box(math.min(ix, jx) - 0.15, yTop, math.min(iz, jz) - 0.15, math.max(ix, jx) + 0.15, yTop + 2.9, math.max(iz, jz) + 0.15, M.Wood, C.woodDark, nil)
 	end
 end
 
