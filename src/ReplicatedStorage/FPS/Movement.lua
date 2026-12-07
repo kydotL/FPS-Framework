@@ -146,7 +146,13 @@ local function tryVault()
 	local topY = nil
 	for k = 0, 6 do
 		local p = over + fwd * (k * 0.25)
-		local r = workspace:Raycast(Vector3.new(p.X, feetY + MoveData.vaultMax + 1.5, p.Z), Vector3.new(0, -(MoveData.vaultMax + 1.5), 0), params)
+		-- a body-wide box swept down, so gaps between sandbags don't hide the top
+		local r = workspace:Blockcast(
+			CFrame.lookAt(Vector3.new(p.X, feetY + MoveData.vaultMax + 1.5, p.Z), Vector3.new(p.X, feetY + MoveData.vaultMax + 1.5, p.Z) + fwd),
+			Vector3.new(1.4, 0.1, 0.2),
+			Vector3.new(0, -(MoveData.vaultMax + 1.5), 0),
+			params
+		)
 		if r and r.Position.Y - feetY > 0.3 then
 			topY = math.max(topY or -math.huge, r.Position.Y)
 		end
