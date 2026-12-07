@@ -438,6 +438,8 @@ local function updateShin(char, hum, root, air)
 		shin.CanTouch = false
 		shin.CastShadow = false
 		shin.CanCollide = false
+		-- frictionless, so it slides down a wall instead of sticking to it
+		shin.CustomPhysicalProperties = PhysicalProperties.new(0.01, 0, 0, 100, 1)
 		local weld = Instance.new("Weld")
 		weld.Part0 = root
 		weld.Part1 = shin
